@@ -63,6 +63,9 @@
     position: absolute;
     bottom: 24px;
     right: 12px;
+    width: 360px;
+    max-width: calc(100vw - 48px);
+    box-sizing: border-box;
     z-index: 1;
     background: white;
     padding: 10px 14px;
@@ -73,7 +76,7 @@
   #legend .title { font-weight: 600; margin-bottom: 6px; }
   #legend .ramp {
     display: flex;
-    width: 220px;
+    width: 100%;
     height: 16px;
     border-radius: 2px;
     overflow: hidden;
@@ -86,6 +89,7 @@
     font-size: 10px;
     color: #444;
   }
+  #legend .labels span { white-space: nowrap; }
   #legend .nota { font-size: 10px; color: #999; margin-top: 6px; }
 
   .maplibregl-popup-content {
@@ -199,7 +203,7 @@
 <script type="module">
 import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
 
-console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v22", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
+console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v23", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
 
 // ==================================================================
 // CONFIGURAÇÃO
@@ -262,11 +266,12 @@ const PALETA_INICIAL = "viridis";
 // >>> VARIÁVEIS DO SELETOR. Chave = apelido curto (é o nome usado nas
 // fórmulas SQL, no popup e no CSV). "coluna" = nome REAL da coluna no
 // parquet (pode ter espaço/acento). Para incluir uma variável nova, é só
-// acrescentar uma linha aqui. <<<
+// acrescentar uma linha aqui. "inteiro: true" arredonda o valor para o
+// inteiro mais próximo já na consulta (ex.: renda). <<<
 const VARIAVEIS = {
   n_firmas:                  { label: "Quantidade de firmas",                     coluna: "n_firmas" },
   qt_vinc_ativos:            { label: "Vínculos ativos (total)",                  coluna: "qt_vinc_ativos" },
-  renda:                     { label: "Renda",                                    coluna: "renda" },
+  renda:                     { label: "Renda",                                    coluna: "renda", inteiro: true },
   agro_mineracao:            { label: "Vínculos: Agropecuária e Mineração",       coluna: "Agropecuária e Mineração" },
   industria:                 { label: "Vínculos: Indústria de Transformação",     coluna: "Indústria de Transformação" },
   construcao_utilidades:     { label: "Vínculos: Construção e Utilidades Públicas", coluna: "Construção e Utilidades Públicas" },
@@ -575,7 +580,7 @@ async function baseOrigem(resolucao, ano) {
   // cláusula WHERE para o `AND ...` de condicaoSQLArea() encadear
   const origem = `
     FROM (
-      SELECT h3_address, ano AS year, ${CHAVES.map(k => colunasPorArquivo[nomeVirtual].has(VARIAVEIS[k].coluna) ? `"${VARIAVEIS[k].coluna}" AS ${k}` : `CAST(NULL AS DOUBLE) AS ${k}`).join(", ")}
+      SELECT h3_address, ano AS year, ${CHAVES.map(k => colunasPorArquivo[nomeVirtual].has(VARIAVEIS[k].coluna) ? `${VARIAVEIS[k].inteiro ? `ROUND("${VARIAVEIS[k].coluna}", 0)` : `"${VARIAVEIS[k].coluna}"`} AS ${k}` : `CAST(NULL AS DOUBLE) AS ${k}`).join(", ")}
       FROM read_parquet('${nomeVirtual}')
     ) a
     WHERE a.year = ${ano}
@@ -600,7 +605,7 @@ async function aplicarAtributos(resolucao, ano, tokenRequisicao) {
   for (const row of result.toArray()) {
     map.setFeatureState(
       { source: "hex", sourceLayer, id: row.h3_address },
-      { ...Object.fromEntries(CHAVES.map(k => [k, Number(row[k])])), valor: Number(row.valor) }
+      { ...Object.fromEntries(CHAVES.map(k => [k, num(row[k])])), valor: num(row.valor) }
     );
   }
 }
@@ -615,6 +620,7 @@ async function calcularBreaks(resolucao, tokenRequisicao) {
     );
     if (tokenRequisicao !== requisicaoAtual) return null;
     const row = r.toArray()[0];
+    if (row.mn === null || row.qs === null) return null; // variável sem nenhum dado nesta resolução
     const qs = Array.from(row.qs);
     return [Number(row.mn), ...qs.map(Number), Number(row.mx)];
   }
@@ -623,6 +629,7 @@ async function calcularBreaks(resolucao, tokenRequisicao) {
     const r = await conn.query(`SELECT min(${expressaoAtiva}) AS mn, max(${expressaoAtiva}) AS mx ${origem}`);
     if (tokenRequisicao !== requisicaoAtual) return null;
     const { mn, mx } = r.toArray()[0];
+    if (mn === null || mx === null) return null;
     const passo = (Number(mx) - Number(mn)) / numClassesAtivo;
     return Array.from({ length: numClassesAtivo + 1 }, (_, i) => Number(mn) + passo * i);
   }
@@ -631,6 +638,7 @@ async function calcularBreaks(resolucao, tokenRequisicao) {
   const r = await conn.query(`SELECT (${expressaoAtiva}) AS v ${origem} AND (${expressaoAtiva}) IS NOT NULL ORDER BY v`);
   if (tokenRequisicao !== requisicaoAtual) return null;
   const valores = r.toArray().map(row => Number(row.v));
+  if (!valores.length) return null;
   return jenksBreaks(valores, numClassesAtivo);
 }
 
@@ -660,7 +668,7 @@ async function recalcularClassificacao() {
       RESOLUCOES.map(async info => [info.res, await calcularBreaks(info.res, token)])
     );
     if (token !== requisicaoAtual) return;
-    resultados.forEach(([res, breaks]) => { if (breaks) breaksPorResolucao[res] = sanitizarBreaks(breaks); });
+    resultados.forEach(([res, breaks]) => { if (breaks) breaksPorResolucao[res] = sanitizarBreaks(breaks); else delete breaksPorResolucao[res]; });
     repintarCamadas();
     setStatus("", "");
   } catch (err) {
@@ -741,7 +749,7 @@ function adicionarCamadasHex() {
       new maplibregl.Popup()
         .setLngLat(e.lngLat)
         .setHTML(
-          `${CHAVES.map(k => `${VARIAVEIS[k].label}: ${state[k] ?? "—"}`).join("<br>")}<br><b>Valor exibido: ${state.valor ?? "—"}</b><br>Ano: ${anoAtivo}`
+          `<b>Hexágono:</b> ${f.properties.h3_address ?? f.id}<br>Ano: ${anoAtivo}<br>${CHAVES.map(k => `${VARIAVEIS[k].label}: ${formatarNumero(state[k])}`).join("<br>")}<br><b>Valor exibido: ${formatarNumero(state.valor)}</b>`
         )
         .addTo(map);
     });
@@ -760,11 +768,17 @@ map.on("load", async () => {
 // ==================================================================
 // Legenda (discreta — uma cor por classe)
 // ==================================================================
+// formato brasileiro: ponto separa os milhares (1.234.567) e vírgula as
+// casas decimais (0,37). Valor nulo/inválido vira "—".
+const FMT_BR = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
+const FMT_BR_PEQUENO = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 4 });
 function formatarNumero(v) {
-  if (Math.abs(v) >= 1000) return (v / 1000).toFixed(Math.abs(v) >= 10000 ? 0 : 1) + "k";
-  if (Number.isInteger(v)) return String(v);
-  return v.toFixed(2);
+  if (v === null || v === undefined || Number.isNaN(Number(v))) return "—";
+  v = Number(v);
+  return (v !== 0 && Math.abs(v) < 1 ? FMT_BR_PEQUENO : FMT_BR).format(v);
 }
+// converte para número preservando nulo (Number(null) viraria 0)
+function num(x) { return x === null || x === undefined ? null : Number(x); }
 
 function resolucaoVisivel() {
   const z = map.getZoom();
@@ -775,9 +789,14 @@ function resolucaoVisivel() {
 function atualizarLegenda() {
   const res = resolucaoVisivel();
   const breaks = breaksPorResolucao[res];
-  if (!breaks) return;
   const cores = amostrarRampa(PALETAS[paletaAtiva].cores, numClassesAtivo);
   const varLabel = expressaoAtiva === variavelAtiva ? VARIAVEIS[variavelAtiva].label : "Fórmula personalizada";
+  if (!breaks) {
+    document.getElementById("legend-title").textContent = `${varLabel} (res. H3 ${res})`;
+    document.getElementById("legend-ramp").innerHTML = "";
+    document.getElementById("legend-labels").innerHTML = "<span>Sem dados desta variável nesta resolução</span>";
+    return;
+  }
 
   document.getElementById("legend-title").textContent = `${varLabel} (res. H3 ${res})`;
   document.getElementById("legend-ramp").innerHTML = cores.map(c => `<div style="background:${c}"></div>`).join("");
