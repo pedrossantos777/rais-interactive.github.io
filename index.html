@@ -203,7 +203,7 @@
 <script type="module">
 import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
 
-console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v23", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
+console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v24", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
 
 // ==================================================================
 // CONFIGURAÇÃO
@@ -245,7 +245,7 @@ const RESOLUCOES = [
   { res: 3, minzoom: 0,  maxzoom: 5  },
   { res: 5, minzoom: 5,  maxzoom: 7  },
   { res: 7, minzoom: 7,  maxzoom: 10 },
-  { res: 9, minzoom: 10, maxzoom: 14 }
+  { res: 9, minzoom: 10, maxzoom: 24 } // maxzoom alto de propósito: o PMTiles só tem tiles até o zoom 14, mas o MapLibre amplia (overzoom) o último nível; um maxzoom baixo aqui faz os hexágonos sumirem ao aproximar
 ];
 
 const PALETAS = {
