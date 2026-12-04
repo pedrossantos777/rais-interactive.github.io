@@ -203,7 +203,7 @@
 <script type="module">
 import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
 
-console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v26", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
+console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v27", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
 
 // ==================================================================
 // CONFIGURAÇÃO
@@ -373,6 +373,8 @@ function bboxUniao(bboxes) {
   ];
 }
 
+function layerIdLinha(res) { return `line-h3-r${String(res).padStart(2, "0")}`; } // contorno fino de cada hexágono
+function layerIdSel(res) { return `sel-h3-r${String(res).padStart(2, "0")}`; }  // destaque do hexágono clicado
 function layerId(res) { return `fill-h3-r${String(res).padStart(2, "0")}`; }
 function sourceLayerId(res) { return `h3_r${String(res).padStart(2, "0")}`; }
 
@@ -744,6 +746,24 @@ function adicionarRotulos() {
   map.addLayer({ id: "rotulos", type: "raster", source: "rotulos" });
 }
 
+const SEM_DESTAQUE = ["==", ["get", "h3_address"], ""];
+let popupAtual = null;
+function limparDestaque() {
+  RESOLUCOES.forEach(info => {
+    if (map.getLayer(layerIdSel(info.res))) map.setFilter(layerIdSel(info.res), SEM_DESTAQUE);
+  });
+}
+// abre o popup do hexágono clicado e destaca o contorno dele; ao fechar o
+// popup (ou clicar fora) o destaque some. Só há um popup/destaque por vez.
+function mostrarPopupHex(res, hexId, lngLat, html) {
+  if (popupAtual) { const antigo = popupAtual; popupAtual = null; antigo.remove(); }
+  limparDestaque();
+  map.setFilter(layerIdSel(res), ["==", ["get", "h3_address"], hexId]);
+  const popup = new maplibregl.Popup().setLngLat(lngLat).setHTML(html).addTo(map);
+  popupAtual = popup;
+  popup.on("close", () => { if (popupAtual === popup) { popupAtual = null; limparDestaque(); } });
+}
+
 let eventosHexRegistrados = false;
 function adicionarCamadasHex() {
   map.addSource("hex", {
@@ -766,7 +786,22 @@ function adicionarCamadasHex() {
       paint: {
         "fill-color": breaksPorResolucao[info.res] ? buildFillColorExpr(info.res) : "#cccccc",
         "fill-opacity": breaksPorResolucao[info.res] ? buildFillOpacityExpr() : 0.5,
-        "fill-outline-color": "rgba(255,255,255,0.3)"
+        "fill-outline-color": "rgba(0,0,0,0)"
+      }
+    }, antesDe);
+
+    // contorno fino; hexágono sem dado (feature-state valor nulo) fica sem borda
+    map.addLayer({
+      id: layerIdLinha(info.res),
+      type: "line",
+      source: "hex",
+      "source-layer": sourceLayerId(info.res),
+      minzoom: info.minzoom,
+      maxzoom: info.maxzoom,
+      paint: {
+        "line-color": "#ffffff",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 3, 0.3, 8, 0.6, 14, 1],
+        "line-opacity": ["case", ["==", ["feature-state", "valor"], null], 0, 0.6]
       }
     }, antesDe);
 
@@ -774,16 +809,29 @@ function adicionarCamadasHex() {
     map.on("click", id, (e) => {
       const f = e.features[0];
       const state = map.getFeatureState({ source: "hex", sourceLayer: sourceLayerId(info.res), id: f.id });
-      new maplibregl.Popup()
-        .setLngLat(e.lngLat)
-        .setHTML(
-          `<b>Hexágono:</b> ${f.properties.h3_address ?? f.id}<br>Ano: ${anoAtivo}<br>${CHAVES.map(k => `${VARIAVEIS[k].label}: ${formatarNumero(state[k])}`).join("<br>")}<br><b>Valor exibido: ${formatarNumero(state.valor)}</b>`
-        )
-        .addTo(map);
+      const hexId = f.properties.h3_address ?? f.id;
+      mostrarPopupHex(info.res, hexId, e.lngLat,
+        `<b>Hexágono:</b> ${hexId}<br>Ano: ${anoAtivo}<br>${CHAVES.map(k => `${VARIAVEIS[k].label}: ${formatarNumero(state[k])}`).join("<br>")}<br><b>Valor exibido: ${formatarNumero(state.valor)}</b>`);
     });
 
     map.on("mouseenter", id, () => { map.getCanvas().style.cursor = "pointer"; });
     map.on("mouseleave", id, () => { map.getCanvas().style.cursor = ""; });
+  });
+
+  // destaque do hexágono clicado: uma camada de linha por resolução, filtrada
+  // pelo id do hexágono (começa sem nenhum). Vem por último para ficar acima
+  // dos contornos dos vizinhos.
+  RESOLUCOES.forEach(info => {
+    map.addLayer({
+      id: layerIdSel(info.res),
+      type: "line",
+      source: "hex",
+      "source-layer": sourceLayerId(info.res),
+      minzoom: info.minzoom,
+      maxzoom: info.maxzoom,
+      filter: SEM_DESTAQUE,
+      paint: { "line-color": "#111111", "line-width": 2.5, "line-opacity": 0.9 }
+    }, antesDe);
   });
 
   eventosHexRegistrados = true;
@@ -967,6 +1015,7 @@ Object.keys(BASEMAPS).forEach(fundo => {
 selectFundo.addEventListener("change", async () => {
   const fundo = selectFundo.value;
   fundoAtivo = fundo;
+  if (popupAtual) popupAtual.remove(); // as camadas serão recriadas; popup antigo sairia do lugar
   map.setStyle(BASEMAPS[fundo].style, { diff: false }); // recarrega o estilo inteiro
   map.once("style.load", async () => {
     adicionarCamadasHex();
