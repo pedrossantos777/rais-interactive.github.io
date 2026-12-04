@@ -203,7 +203,7 @@
 <script type="module">
 import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
 
-console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v24", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
+console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v25", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
 
 // ==================================================================
 // CONFIGURAÇÃO
@@ -286,33 +286,43 @@ const VARIAVEL_INICIAL = "n_firmas";
 
 const CLASSES_MIN = 4, CLASSES_MAX = 8, CLASSES_INICIAL = 5;
 
+// >>> FUNDOS DO MAPA. Cada fundo tem duas partes: "style" (a base, SEM nomes
+// de lugares) e "rotulos" (camada transparente só com nomes, estradas e
+// limites). Os hexágonos são desenhados ENTRE as duas, então os nomes ficam
+// por cima dos hexágonos. O fundo "Relevo" não tem versão sem nomes: os nomes
+// já vêm impressos na imagem e, nele, os hexágonos ficam por cima. <<<
+const CARTO = estilo => ["a", "b", "c", "d"].map(sub => `https://${sub}.basemaps.cartocdn.com/rastertiles/${estilo}/{z}/{x}/{y}.png`);
+const ATRIB_CARTO = "&copy; OpenStreetMap contributors &copy; CARTO";
+function baseRaster(tiles, attribution) {
+  return {
+    version: 8,
+    sources: { basemap: { type: "raster", tiles, tileSize: 256, attribution } },
+    layers: [{ id: "basemap", type: "raster", source: "basemap" }]
+  };
+}
 const BASEMAPS = {
-  osm: {
-    label: "OpenStreetMap",
-    style: {
-      version: 8,
-      sources: { basemap: { type: "raster", tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"], tileSize: 256, attribution: "&copy; OpenStreetMap contributors" } },
-      layers: [{ id: "basemap", type: "raster", source: "basemap" }]
-    }
+  ruas: {
+    label: "Ruas (Carto Voyager)",
+    style: baseRaster(CARTO("voyager_nolabels"), ATRIB_CARTO),
+    rotulos: CARTO("voyager_only_labels")
+  },
+  claro: {
+    label: "Claro (Carto Positron)",
+    style: baseRaster(CARTO("light_nolabels"), ATRIB_CARTO),
+    rotulos: CARTO("light_only_labels")
   },
   satelite: {
     label: "Satélite",
-    style: {
-      version: 8,
-      sources: { basemap: { type: "raster", tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"], tileSize: 256, attribution: "Esri, Maxar, Earthstar Geographics" } },
-      layers: [{ id: "basemap", type: "raster", source: "basemap" }]
-    }
+    style: baseRaster(["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"], "Esri, Maxar, Earthstar Geographics"),
+    rotulos: ["https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"]
   },
   relevo: {
-    label: "Relevo",
-    style: {
-      version: 8,
-      sources: { basemap: { type: "raster", tiles: ["https://tile.opentopomap.org/{z}/{x}/{y}.png"], tileSize: 256, attribution: "&copy; OpenStreetMap contributors, SRTM | Map style: &copy; OpenTopoMap" } },
-      layers: [{ id: "basemap", type: "raster", source: "basemap" }]
-    }
+    label: "Relevo (nomes na própria imagem)",
+    style: baseRaster(["https://tile.opentopomap.org/{z}/{x}/{y}.png"], "&copy; OpenStreetMap contributors, SRTM | Map style: &copy; OpenTopoMap")
   }
 };
-const FUNDO_INICIAL = "osm";
+const FUNDO_INICIAL = "ruas";
+let fundoAtivo = FUNDO_INICIAL;
 
 const UFS = [
   { sigla: "AC", nome: "Acre" }, { sigla: "AL", nome: "Alagoas" },
@@ -719,6 +729,17 @@ window.debug = {
   breaksPorResolucao, VARIAVEIS, REGIOES, UF_BBOX
 };
 
+// camada de nomes/estradas/limites do fundo atual. É adicionada DEPOIS das
+// camadas de hexágonos e sem "beforeId", por isso fica por cima delas.
+function adicionarRotulos() {
+  if (map.getLayer("rotulos")) map.removeLayer("rotulos");
+  if (map.getSource("rotulos")) map.removeSource("rotulos");
+  const tiles = BASEMAPS[fundoAtivo].rotulos;
+  if (!tiles) return;
+  map.addSource("rotulos", { type: "raster", tiles, tileSize: 256 });
+  map.addLayer({ id: "rotulos", type: "raster", source: "rotulos" });
+}
+
 function adicionarCamadasHex() {
   map.addSource("hex", {
     type: "vector",
@@ -757,6 +778,8 @@ function adicionarCamadasHex() {
     map.on("mouseenter", id, () => { map.getCanvas().style.cursor = "pointer"; });
     map.on("mouseleave", id, () => { map.getCanvas().style.cursor = ""; });
   });
+
+  adicionarRotulos(); // por último: nomes ficam acima dos hexágonos
 }
 
 map.on("load", async () => {
@@ -935,6 +958,7 @@ Object.keys(BASEMAPS).forEach(fundo => {
 });
 selectFundo.addEventListener("change", async () => {
   const fundo = selectFundo.value;
+  fundoAtivo = fundo;
   map.setStyle(BASEMAPS[fundo].style);
   map.once("styledata", async () => {
     adicionarCamadasHex();
