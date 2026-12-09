@@ -754,8 +754,8 @@ function adicionarRotulos() {
 // funcionando se o estilo do OpenFreeMap mudar. Nos fundos de imagem
 // (Satélite/Relevo) nada disso se aplica e as funções não fazem nada.
 // ------------------------------------------------------------------
-// bairros só aparecem a partir deste zoom (o zoom máximo do mapa é 22)
-const ZOOM_MIN_BAIRROS = 15;
+// bairros só aparecem a partir deste (o máximo do mapa é 22)
+const ZOOM_MIN_BAIRROS = 18;
 // estradas redesenhadas por cima dos hexágonos, da menos para a mais importante
 // (a mais importante fica por cima). "largura" = pares [zoom, espessura em px]
 const RUAS_PRINCIPAIS = [
@@ -797,7 +797,7 @@ function adicionarRuasPrincipais(antesDe) {
 }
 
 // nomes de bairros por cima de tudo (ganham prioridade sobre os outros rótulos),
-// só em zoom próximo. Usa a mesma fonte de texto que o estilo já usa nos lugares.
+// só em próximo. Usa a mesma fonte de texto que o estilo já usa nos lugares.
 function adicionarBairros() {
   const fonte = fonteVetorial();
   if (!fonte) return;
@@ -960,7 +960,7 @@ function num(x) { return x === null || x === undefined ? null : Number(x); }
 
 function resolucaoVisivel() {
   const z = map.getZoom();
-  const encontrada = RESOLUCOES.find(info => z >= info.minzoom && z < info.maxzoom);
+  const encontrada = RESOLUCOES.find(info => z >= info.min&& z < info.maxzoom);
   return (encontrada || RESOLUCOES[RESOLUCOES.length - 1]).res;
 }
 
