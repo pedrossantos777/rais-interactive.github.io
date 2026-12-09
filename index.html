@@ -203,7 +203,7 @@
 <script type="module">
 import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
 
-console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v30", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
+console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v31", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
 
 // ==================================================================
 // CONFIGURAÇÃO
@@ -754,8 +754,8 @@ function adicionarRotulos() {
 // funcionando se o estilo do OpenFreeMap mudar. Nos fundos de imagem
 // (Satélite/Relevo) nada disso se aplica e as funções não fazem nada.
 // ------------------------------------------------------------------
-// bairros só aparecem a partir deste (o máximo do mapa é 22)
-const ZOOM_MIN_BAIRROS = 20;
+// bairros só aparecem a partir deste zoom (o zoom máximo do mapa é 22)
+const ZOOM_MIN_BAIRROS = 15;
 // estradas redesenhadas por cima dos hexágonos, da menos para a mais importante
 // (a mais importante fica por cima). "largura" = pares [zoom, espessura em px]
 const RUAS_PRINCIPAIS = [
@@ -797,7 +797,7 @@ function adicionarRuasPrincipais(antesDe) {
 }
 
 // nomes de bairros por cima de tudo (ganham prioridade sobre os outros rótulos),
-// só em próximo. Usa a mesma fonte de texto que o estilo já usa nos lugares.
+// só em zoom próximo. Usa a mesma fonte de texto que o estilo já usa nos lugares.
 function adicionarBairros() {
   const fonte = fonteVetorial();
   if (!fonte) return;
@@ -841,19 +841,20 @@ function removerPontosDeOnibus() {
     });
 }
 
-const SEM_DESTAQUE = ["==", ["get", "h3_address"], ""];
 let popupAtual = null;
+let hexSelecionado = null; // { res, id } do hexágono destacado
 function limparDestaque() {
-  RESOLUCOES.forEach(info => {
-    if (map.getLayer(layerIdSel(info.res))) map.setFilter(layerIdSel(info.res), SEM_DESTAQUE);
-  });
+  if (!hexSelecionado) return;
+  map.setFeatureState({ source: "hex", sourceLayer: sourceLayerId(hexSelecionado.res), id: hexSelecionado.id }, { selecionado: false });
+  hexSelecionado = null;
 }
 // abre o popup do hexágono clicado e destaca o contorno dele; ao fechar o
 // popup (ou clicar fora) o destaque some. Só há um popup/destaque por vez.
 function mostrarPopupHex(res, hexId, lngLat, html) {
   if (popupAtual) { const antigo = popupAtual; popupAtual = null; antigo.remove(); }
   limparDestaque();
-  map.setFilter(layerIdSel(res), ["==", ["get", "h3_address"], hexId]);
+  map.setFeatureState({ source: "hex", sourceLayer: sourceLayerId(res), id: hexId }, { selecionado: true });
+  hexSelecionado = { res, id: hexId };
   const popup = new maplibregl.Popup().setLngLat(lngLat).setHTML(html).addTo(map);
   popupAtual = popup;
   popup.on("close", () => { if (popupAtual === popup) { popupAtual = null; limparDestaque(); } });
@@ -915,8 +916,8 @@ function adicionarCamadasHex() {
 
   adicionarRuasPrincipais(antesDe); // rodovias/ruas principais acima dos hexágonos
 
-  // destaque do hexágono clicado: uma camada de linha por resolução, filtrada
-  // pelo id do hexágono (começa sem nenhum). Vem por último para ficar acima
+  // destaque do hexágono clicado: uma camada de linha por resolução, com a
+  // opacidade ligada ao feature-state "selecionado" do hexágono (começa sem nenhum). Vem por último para ficar acima
   // dos contornos dos vizinhos.
   RESOLUCOES.forEach(info => {
     map.addLayer({
@@ -926,8 +927,14 @@ function adicionarCamadasHex() {
       "source-layer": sourceLayerId(info.res),
       minzoom: info.minzoom,
       maxzoom: info.maxzoom,
-      filter: SEM_DESTAQUE,
-      paint: { "line-color": "#111111", "line-width": 2.5, "line-opacity": 0.9 }
+      paint: {
+        "line-color": "#111111",
+        "line-width": 2.5,
+        // só o hexágono com feature-state "selecionado" aparece; trocar o
+        // destaque via feature-state é instantâneo (setFilter recarregaria
+        // todos os tiles a cada clique)
+        "line-opacity": ["case", ["boolean", ["feature-state", "selecionado"], false], 0.9, 0]
+      }
     }, antesDe);
   });
 
@@ -960,7 +967,7 @@ function num(x) { return x === null || x === undefined ? null : Number(x); }
 
 function resolucaoVisivel() {
   const z = map.getZoom();
-  const encontrada = RESOLUCOES.find(info => z >= info.min&& z < info.maxzoom);
+  const encontrada = RESOLUCOES.find(info => z >= info.minzoom && z < info.maxzoom);
   return (encontrada || RESOLUCOES[RESOLUCOES.length - 1]).res;
 }
 
@@ -1115,6 +1122,7 @@ selectFundo.addEventListener("change", async () => {
   const fundo = selectFundo.value;
   fundoAtivo = fundo;
   if (popupAtual) popupAtual.remove(); // as camadas serão recriadas; popup antigo sairia do lugar
+  hexSelecionado = null; // o estilo novo começa sem feature-state
   map.setStyle(BASEMAPS[fundo].style, { diff: false }); // recarrega o estilo inteiro
   map.once("style.load", async () => {
     adicionarCamadasHex();
