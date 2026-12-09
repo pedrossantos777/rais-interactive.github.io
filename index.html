@@ -203,7 +203,7 @@
 <script type="module">
 import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
 
-console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v28", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
+console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v29", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
 
 // ==================================================================
 // CONFIGURAÇÃO
@@ -755,13 +755,13 @@ function adicionarRotulos() {
 // (Satélite/Relevo) nada disso se aplica e as funções não fazem nada.
 // ------------------------------------------------------------------
 // bairros só aparecem a partir deste zoom (o zoom máximo do mapa é 22)
-const ZOOM_MIN_BAIRROS = 13;
+const ZOOM_MIN_BAIRROS = 15;
 // estradas redesenhadas por cima dos hexágonos, da menos para a mais importante
 // (a mais importante fica por cima). "largura" = pares [zoom, espessura em px]
 const RUAS_PRINCIPAIS = [
-  { classes: ["tertiary"],                      minzoom: 12, largura: [12, 0.5, 14, 2, 18, 6] },
-  { classes: ["secondary"],                     minzoom: 9,  largura: [9, 0.6, 12, 1.5, 14, 3, 18, 8] },
-  { classes: ["motorway", "trunk", "primary"],  minzoom: 5,  largura: [5, 0.7, 10, 2, 14, 4, 18, 10] }
+  { classes: ["tertiary"],                      minzoom: 12, largura: [12, 0.3, 14, 1, 18, 3] },
+  { classes: ["secondary"],                     minzoom: 9,  largura: [9, 0.4, 12, 0.8, 14, 1.5, 18, 4] },
+  { classes: ["motorway", "trunk", "primary"],  minzoom: 5,  largura: [5, 0.5, 10, 1, 14, 2, 18, 5] }
 ];
 
 // nome da fonte vetorial do estilo atual (undefined em fundos de imagem)
@@ -791,7 +791,7 @@ function adicionarRuasPrincipais(antesDe) {
         ["!=", ["get", "ramp"], 1]],
       layout: { "line-cap": "round", "line-join": "round" }
     };
-    map.addLayer({ ...base, id: `ruas-contorno-${i}`, paint: { "line-color": "rgba(20,20,20,0.7)", "line-width": larguraPorZoom(nivel.largura, 1.6) } }, antesDe);
+    map.addLayer({ ...base, id: `ruas-contorno-${i}`, paint: { "line-color": "rgba(20,20,20,0.7)", "line-width": larguraPorZoom(nivel.largura, 1) } }, antesDe);
     map.addLayer({ ...base, id: `ruas-miolo-${i}`,    paint: { "line-color": "#ffffff",             "line-width": larguraPorZoom(nivel.largura, 0) } }, antesDe);
   });
 }
@@ -816,7 +816,7 @@ function adicionarBairros() {
     layout: {
       "text-field": ["get", "name"],
       "text-font": fonte_texto || ["Noto Sans Regular"],
-      "text-size": ["interpolate", ["linear"], ["zoom"], 13, 11, 17, 15],
+      "text-size": ["interpolate", ["linear"], ["zoom"], 15, 11, 18, 15],
       "text-transform": "uppercase",
       "text-letter-spacing": 0.08,
       "text-max-width": 7
