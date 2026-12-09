@@ -203,7 +203,7 @@
 <script type="module">
 import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
 
-console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v27", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
+console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v28", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
 
 // ==================================================================
 // CONFIGURAÇÃO
@@ -746,6 +746,94 @@ function adicionarRotulos() {
   map.addLayer({ id: "rotulos", type: "raster", source: "rotulos" });
 }
 
+// ------------------------------------------------------------------
+// Camadas do fundo VETORIAL (Ruas/Claro) que devem aparecer SOBRE os hexágonos.
+// O estilo segue o esquema OpenMapTiles: estradas na camada "transportation",
+// bairros em "place" e pontos de interesse em "poi". As camadas são localizadas
+// por esse esquema (não pelo nome das camadas do estilo), então continuam
+// funcionando se o estilo do OpenFreeMap mudar. Nos fundos de imagem
+// (Satélite/Relevo) nada disso se aplica e as funções não fazem nada.
+// ------------------------------------------------------------------
+// bairros só aparecem a partir deste zoom (o zoom máximo do mapa é 22)
+const ZOOM_MIN_BAIRROS = 13;
+// estradas redesenhadas por cima dos hexágonos, da menos para a mais importante
+// (a mais importante fica por cima). "largura" = pares [zoom, espessura em px]
+const RUAS_PRINCIPAIS = [
+  { classes: ["tertiary"],                      minzoom: 12, largura: [12, 0.5, 14, 2, 18, 6] },
+  { classes: ["secondary"],                     minzoom: 9,  largura: [9, 0.6, 12, 1.5, 14, 3, 18, 8] },
+  { classes: ["motorway", "trunk", "primary"],  minzoom: 5,  largura: [5, 0.7, 10, 2, 14, 4, 18, 10] }
+];
+
+// nome da fonte vetorial do estilo atual (undefined em fundos de imagem)
+function fonteVetorial() {
+  const camada = map.getStyle().layers.find(l => l["source-layer"] === "transportation");
+  return camada ? camada.source : undefined;
+}
+
+function larguraPorZoom(pares, extra) {
+  return ["interpolate", ["linear"], ["zoom"], ...pares.map((v, i) => (i % 2 ? v + extra : v))];
+}
+
+// rodovias e ruas principais: contorno escuro + miolo branco, abaixo dos nomes
+// do mapa e acima dos hexágonos. Sem túneis nem alças de acesso.
+function adicionarRuasPrincipais(antesDe) {
+  const fonte = fonteVetorial();
+  if (!fonte) return;
+  RUAS_PRINCIPAIS.forEach((nivel, i) => {
+    const base = {
+      type: "line",
+      source: fonte,
+      "source-layer": "transportation",
+      minzoom: nivel.minzoom,
+      filter: ["all",
+        ["in", ["get", "class"], ["literal", nivel.classes]],
+        ["!=", ["get", "brunnel"], "tunnel"],
+        ["!=", ["get", "ramp"], 1]],
+      layout: { "line-cap": "round", "line-join": "round" }
+    };
+    map.addLayer({ ...base, id: `ruas-contorno-${i}`, paint: { "line-color": "rgba(20,20,20,0.7)", "line-width": larguraPorZoom(nivel.largura, 1.6) } }, antesDe);
+    map.addLayer({ ...base, id: `ruas-miolo-${i}`,    paint: { "line-color": "#ffffff",             "line-width": larguraPorZoom(nivel.largura, 0) } }, antesDe);
+  });
+}
+
+// nomes de bairros por cima de tudo (ganham prioridade sobre os outros rótulos),
+// só em zoom próximo. Usa a mesma fonte de texto que o estilo já usa nos lugares.
+function adicionarBairros() {
+  const fonte = fonteVetorial();
+  if (!fonte) return;
+  // fonte: reaproveita uma que o estilo já carrega (negrito de preferência, nunca itálico)
+  const fontes = map.getStyle().layers
+    .filter(l => l.type === "symbol" && l["source-layer"] === "place" && l.layout && l.layout["text-font"])
+    .map(l => l.layout["text-font"]);
+  const fonte_texto = fontes.find(f => /bold/i.test(JSON.stringify(f))) || fontes.find(f => !/italic/i.test(JSON.stringify(f)));
+  map.addLayer({
+    id: "bairros",
+    type: "symbol",
+    source: fonte,
+    "source-layer": "place",
+    minzoom: ZOOM_MIN_BAIRROS,
+    filter: ["in", ["get", "class"], ["literal", ["suburb", "quarter", "neighbourhood"]]],
+    layout: {
+      "text-field": ["get", "name"],
+      "text-font": fonte_texto || ["Noto Sans Regular"],
+      "text-size": ["interpolate", ["linear"], ["zoom"], 13, 11, 17, 15],
+      "text-transform": "uppercase",
+      "text-letter-spacing": 0.08,
+      "text-max-width": 7
+    },
+    paint: { "text-color": "#111111", "text-halo-color": "rgba(255,255,255,0.95)", "text-halo-width": 2, "text-halo-blur": 0.5 }
+  });
+}
+
+// pontos de ônibus/transporte não precisam se destacar: as camadas de POI
+// ligadas a ônibus/transporte descem para ABAIXO dos hexágonos
+function enviarPoisTransitoParaBaixo() {
+  const primeiroHex = layerId(RESOLUCOES[0].res);
+  map.getStyle().layers
+    .filter(l => l.type === "symbol" && l["source-layer"] === "poi" && /bus|transit/i.test(l.id + JSON.stringify(l.filter || "")))
+    .forEach(l => map.moveLayer(l.id, primeiroHex));
+}
+
 const SEM_DESTAQUE = ["==", ["get", "h3_address"], ""];
 let popupAtual = null;
 function limparDestaque() {
@@ -818,6 +906,8 @@ function adicionarCamadasHex() {
     map.on("mouseleave", id, () => { map.getCanvas().style.cursor = ""; });
   });
 
+  adicionarRuasPrincipais(antesDe); // rodovias/ruas principais acima dos hexágonos
+
   // destaque do hexágono clicado: uma camada de linha por resolução, filtrada
   // pelo id do hexágono (começa sem nenhum). Vem por último para ficar acima
   // dos contornos dos vizinhos.
@@ -835,6 +925,8 @@ function adicionarCamadasHex() {
   });
 
   eventosHexRegistrados = true;
+  adicionarBairros();
+  enviarPoisTransitoParaBaixo();
   adicionarRotulos(); // fundos de imagem: nomes por cima dos hexágonos
 }
 
