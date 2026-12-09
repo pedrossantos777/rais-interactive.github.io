@@ -203,7 +203,7 @@
 <script type="module">
 import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
 
-console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v29", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
+console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v30", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
 
 // ==================================================================
 // CONFIGURAÇÃO
@@ -318,7 +318,7 @@ const BASEMAPS = {
     style: baseRaster(["https://tile.opentopomap.org/{z}/{x}/{y}.png"], "&copy; OpenStreetMap contributors, SRTM | Map style: &copy; OpenTopoMap")
   }
 };
-const FUNDO_INICIAL = "ruas";
+const FUNDO_INICIAL = "claro";
 let fundoAtivo = FUNDO_INICIAL;
 
 const UFS = [
@@ -825,13 +825,20 @@ function adicionarBairros() {
   });
 }
 
-// pontos de ônibus/transporte não precisam se destacar: as camadas de POI
-// ligadas a ônibus/transporte descem para ABAIXO dos hexágonos
-function enviarPoisTransitoParaBaixo() {
-  const primeiroHex = layerId(RESOLUCOES[0].res);
+// remove os pontos de ônibus do mapa: em cada camada de POI do estilo, soma ao
+// filtro original a condição "class diferente de bus". Os demais pontos (e
+// estações de trem/metrô) ficam. O filtro novo usa a mesma sintaxe do original
+// (antiga ["==","class",...] ou de expressão ["==",["get","class"],...]).
+function removerPontosDeOnibus() {
   map.getStyle().layers
-    .filter(l => l.type === "symbol" && l["source-layer"] === "poi" && /bus|transit/i.test(l.id + JSON.stringify(l.filter || "")))
-    .forEach(l => map.moveLayer(l.id, primeiroHex));
+    .filter(l => l.type === "symbol" && l["source-layer"] === "poi")
+    .forEach(l => {
+      const original = map.getFilter(l.id);
+      const texto = JSON.stringify(original || "");
+      const ehExpressao = !texto.includes("$type") && /"get"|"match"|"literal"/.test(texto);
+      const semOnibus = ehExpressao ? ["!=", ["get", "class"], "bus"] : ["!=", "class", "bus"];
+      map.setFilter(l.id, original ? ["all", original, semOnibus] : semOnibus);
+    });
 }
 
 const SEM_DESTAQUE = ["==", ["get", "h3_address"], ""];
@@ -926,7 +933,7 @@ function adicionarCamadasHex() {
 
   eventosHexRegistrados = true;
   adicionarBairros();
-  enviarPoisTransitoParaBaixo();
+  removerPontosDeOnibus();
   adicionarRotulos(); // fundos de imagem: nomes por cima dos hexágonos
 }
 
