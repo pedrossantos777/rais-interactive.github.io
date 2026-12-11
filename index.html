@@ -138,6 +138,13 @@
 
   @media (max-width: 640px) {
     #controls { width: min(280px, 85vw); }
+    /* celular: a legenda ocupa a largura da tela, com fonte um pouco menor, e some
+       (visibility, para manter o layout medido) enquanto o painel está aberto, para
+       nunca ficar por cima dele */
+    #legend { left: 12px; right: 12px; bottom: 34px; width: auto; max-width: none; padding: 8px 12px; }
+    #legend .title { font-size: 14px; }
+    #legend .labels { font-size: 12px; }
+    #controls:not(.collapsed) ~ #legend { visibility: hidden; pointer-events: none; }
   }
   #painel-intro { margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid #e5e5e5; }
   #painel-intro h1 {
@@ -221,7 +228,7 @@
 <script type="module">
 import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
 
-console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v33", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
+console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v34", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
 
 // ==================================================================
 // CONFIGURAÇÃO
