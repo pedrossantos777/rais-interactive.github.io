@@ -105,6 +105,7 @@
   #legend .labels span.rotulo { position: absolute; top: 0; } /* alinhado à fronteira entre classes */
   #legend .nota { font-size: 12px; color: #777; margin-top: 6px; }
 
+  .maplibregl-popup { z-index: 2; } /* acima da legenda e do painel (z-index 1) */
   .maplibregl-popup-content { font-size: 13px; padding: 12px 14px 10px; }
   .pop-topo { margin-bottom: 8px; padding-right: 16px; line-height: 1.5; }
   .pop-topo code { font-size: 12px; background: #f1f1f1; padding: 1px 5px; border-radius: 3px; word-break: break-all; }
@@ -145,6 +146,11 @@
     #legend .title { font-size: 14px; }
     #legend .labels { font-size: 12px; }
     #controls:not(.collapsed) ~ #legend { visibility: hidden; pointer-events: none; }
+    /* popup do hexágono: altura limitada, com barra de rolagem para ver todas as variáveis */
+    /* no celular o popup vira um painel fixo na base da tela (largura total, sem sair da tela) */
+    .maplibregl-popup { position: fixed !important; left: 12px !important; right: 12px !important; bottom: 12px !important; top: auto !important; transform: none !important; max-width: none !important; }
+    .maplibregl-popup-tip { display: none; }
+    .maplibregl-popup-content { max-height: 45vh; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
   }
   #painel-intro { margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid #e5e5e5; }
   #painel-intro h1 {
@@ -228,7 +234,7 @@
 <script type="module">
 import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
 
-console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v34", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
+console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v36", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
 
 // ==================================================================
 // CONFIGURAÇÃO
