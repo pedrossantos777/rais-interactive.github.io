@@ -50,6 +50,18 @@
 
   #opacidade-valor { font-weight: 400; color: #666; }
 
+  /* seletor de fundo: cartões com miniatura */
+  .fundos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  #controls .fundos button.fundo-card {
+    margin: 0; padding: 0; background: #fff; color: #222; font-weight: 500; font-size: 12px;
+    border: 2px solid #d5d5d5; border-radius: 6px; overflow: hidden; text-align: center;
+  }
+  #controls .fundos button.fundo-card:hover { background: #fff; border-color: #9bb; }
+  #controls .fundos button.fundo-card[aria-checked="true"] { border-color: #21908d; box-shadow: 0 0 0 1px #21908d; font-weight: 700; }
+  .fundo-card img { display: block; width: 100%; height: 56px; object-fit: cover; }
+  .fundo-card span { display: block; padding: 4px 2px 5px; }
+  #municipio-select:disabled { color: #888; background: #f3f3f3; }
+
   #status {
     font-size: 12px;
     color: #777;
@@ -180,14 +192,17 @@
 
   <hr />
 
-  <label for="fundo-select">Fundo do mapa</label>
-  <select id="fundo-select"></select>
+  <label id="fundo-label">Fundo do mapa</label>
+  <div id="fundo-opcoes" class="fundos" role="radiogroup" aria-labelledby="fundo-label"></div>
 
   <label for="regiao-select">Região</label>
   <select id="regiao-select"></select>
 
   <label for="estado-select">Estado (UF)</label>
   <select id="estado-select"></select>
+
+  <label for="municipio-select">Município</label>
+  <select id="municipio-select" disabled></select>
 
   <label for="export-resolucao">Exportar CSV — resolução</label>
   <select id="export-resolucao"></select>
@@ -206,7 +221,7 @@
 <script type="module">
 import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
 
-console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v32", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
+console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v33", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
 
 // ==================================================================
 // CONFIGURAÇÃO
@@ -289,36 +304,41 @@ const VARIAVEL_INICIAL = "n_firmas";
 
 const CLASSES_MIN = 4, CLASSES_MAX = 8, CLASSES_INICIAL = 5;
 
-// >>> FUNDOS DO MAPA. "Ruas" e "Claro" são mapas VETORIAIS do OpenFreeMap
+// >>> FUNDOS DO MAPA. "Claro" e "Ruas" são mapas VETORIAIS do OpenFreeMap
 // (gratuito, sem chave de API): os hexágonos são inseridos logo ABAIXO da
 // primeira camada de texto do estilo, então nomes de ruas, cidades e limites
 // ficam por cima deles (ver primeiroRotulo()). "Satélite" é imagem: os nomes
-// vêm numa camada separada ("rotulos") posta por cima dos hexágonos. "Relevo"
-// é imagem com os nomes já impressos — nele os hexágonos ficam por cima. <<<
+// vêm numa camada separada ("rotulos") posta por cima dos hexágonos.
+// `miniatura` é a imagem (SVG embutido, sem download) do cartão no menu. <<<
 function baseRaster(tiles, attribution) {
   return {
     version: 8,
-    sources: { basemap: { type: "raster", tiles, tileSize: 256, attribution } },
+    sources: { basemap: { type: "raster", tileSize: 256, tiles, attribution } },
     layers: [{ id: "basemap", type: "raster", source: "basemap" }]
   };
 }
+const svgUri = corpo => "data:image/svg+xml;utf8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 56" preserveAspectRatio="xMidYMid slice">${corpo}</svg>`);
+const MINIATURAS = {
+  claro: svgUri(`<rect width="120" height="56" fill="#f2f2f0"/><path d="M0 40C30 34 60 46 120 30V56H0Z" fill="#d6e3ea"/><g stroke="#fff" stroke-width="3" fill="none"><path d="M0 14H120M0 30H70M30 0V56M84 0V40"/></g><g stroke="#fff" stroke-width="1.6" fill="none"><path d="M0 22H120M58 0V56M104 0V30"/></g><path d="M0 8L120 44" stroke="#e2e2de" stroke-width="2"/>`),
+  ruas: svgUri(`<rect width="120" height="56" fill="#f3efe4"/><path d="M70 0H120V26H88Z" fill="#cfe5b5"/><path d="M0 40C30 34 60 48 120 32V56H0Z" fill="#a9d3ee"/><g stroke="#fff" stroke-width="4" fill="none"><path d="M0 14H120M30 0V56M84 0V40"/></g><path d="M0 28L120 8" stroke="#f7c35f" stroke-width="4"/><path d="M0 28L120 8" stroke="#e29a2f" stroke-width="1" fill="none"/><path d="M58 0V56M0 22H120" stroke="#fff" stroke-width="2"/>`),
+  satelite: svgUri(`<defs><filter id="r"><feTurbulence type="fractalNoise" baseFrequency=".09" numOctaves="3" seed="4"/><feColorMatrix values="0 0 0 0 .22  0 0 0 0 .3  0 0 0 0 .16  .9 .9 0 0 -.25"/></filter></defs><rect width="120" height="56" fill="#4b5a34"/><rect width="120" height="56" filter="url(#r)" opacity=".9"/><path d="M0 44C34 36 62 50 120 36V56H0Z" fill="#1f3d4a"/><path d="M0 16L120 22M40 0L52 56" stroke="#b9ab8c" stroke-width="1.4" opacity=".75"/>`)
+};
 const BASEMAPS = {
-  ruas: {
-    label: "Ruas (OpenFreeMap Liberty)",
-    style: "https://tiles.openfreemap.org/styles/liberty"
-  },
   claro: {
-    label: "Claro (OpenFreeMap Positron)",
+    label: "Claro",
+    miniatura: MINIATURAS.claro,
     style: "https://tiles.openfreemap.org/styles/positron"
+  },
+  ruas: {
+    label: "Ruas",
+    miniatura: MINIATURAS.ruas,
+    style: "https://tiles.openfreemap.org/styles/liberty"
   },
   satelite: {
     label: "Satélite",
+    miniatura: MINIATURAS.satelite,
     style: baseRaster(["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"], "Esri, Maxar, Earthstar Geographics"),
     rotulos: ["https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"]
-  },
-  relevo: {
-    label: "Relevo (nomes na própria imagem)",
-    style: baseRaster(["https://tile.opentopomap.org/{z}/{x}/{y}.png"], "&copy; OpenStreetMap contributors, SRTM | Map style: &copy; OpenTopoMap")
   }
 };
 const FUNDO_INICIAL = "claro";
@@ -755,7 +775,7 @@ function adicionarRotulos() {
 // bairros em "place" e pontos de interesse em "poi". As camadas são localizadas
 // por esse esquema (não pelo nome das camadas do estilo), então continuam
 // funcionando se o estilo do OpenFreeMap mudar. Nos fundos de imagem
-// (Satélite/Relevo) nada disso se aplica e as funções não fazem nada.
+// (Satélite) nada disso se aplica e as funções não fazem nada.
 // ------------------------------------------------------------------
 // bairros só aparecem a partir deste zoom (o zoom máximo do mapa é 22)
 const ZOOM_MIN_BAIRROS = 15;
@@ -939,6 +959,7 @@ function adicionarCamadasHex() {
   adicionarBairros();
   removerPontosDeOnibus();
   adicionarRotulos(); // fundos de imagem: nomes por cima dos hexágonos
+  desenharMunicipio(); // limite do município escolhido, por cima de tudo
 }
 
 map.on("load", async () => {
@@ -1116,24 +1137,32 @@ inputOpacidade.addEventListener("input", () => {
   RESOLUCOES.forEach(info => map.setPaintProperty(layerId(info.res), "fill-opacity", buildFillOpacityExpr()));
 });
 
-const selectFundo = document.getElementById("fundo-select");
+// cartões de fundo (miniatura + nome). Trocar de fundo recria o estilo inteiro,
+// então as camadas dos hexágonos e do município são adicionadas de novo.
+const caixaFundos = document.getElementById("fundo-opcoes");
+function marcarFundo() {
+  caixaFundos.querySelectorAll("button").forEach(b => b.setAttribute("aria-checked", String(b.dataset.fundo === fundoAtivo)));
+}
 Object.keys(BASEMAPS).forEach(fundo => {
-  const opt = document.createElement("option");
-  opt.value = fundo; opt.textContent = BASEMAPS[fundo].label;
-  if (fundo === FUNDO_INICIAL) opt.selected = true;
-  selectFundo.appendChild(opt);
-});
-selectFundo.addEventListener("change", async () => {
-  const fundo = selectFundo.value;
-  fundoAtivo = fundo;
-  if (popupAtual) popupAtual.remove(); // as camadas serão recriadas; popup antigo sairia do lugar
-  hexSelecionado = null; // o estilo novo começa sem feature-state
-  map.setStyle(BASEMAPS[fundo].style, { diff: false }); // recarrega o estilo inteiro
-  map.once("style.load", async () => {
-    adicionarCamadasHex();
-    await carregarAno(anoAtivo);
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "fundo-card"; b.dataset.fundo = fundo;
+  b.setAttribute("role", "radio");
+  b.innerHTML = `<img src="${BASEMAPS[fundo].miniatura}" alt="" /><span>${BASEMAPS[fundo].label}</span>`;
+  b.addEventListener("click", () => {
+    if (fundo === fundoAtivo) return;
+    fundoAtivo = fundo;
+    marcarFundo();
+    if (popupAtual) popupAtual.remove(); // as camadas serão recriadas; popup antigo sairia do lugar
+    hexSelecionado = null; // o estilo novo começa sem feature-state
+    map.setStyle(BASEMAPS[fundo].style, { diff: false }); // recarrega o estilo inteiro
+    map.once("style.load", async () => {
+      adicionarCamadasHex();
+      await carregarAno(anoAtivo);
+    });
   });
+  caixaFundos.appendChild(b);
 });
+marcarFundo();
 
 const selectRegiao = document.getElementById("regiao-select");
 const optTodasRegioes = document.createElement("option");
@@ -1150,6 +1179,7 @@ selectRegiao.addEventListener("change", () => {
     estadoAtivo = "todos";
     selectEstado.value = "todos";
   }
+  atualizarMunicipios();
   aplicarFiltroArea();
 });
 
@@ -1168,7 +1198,95 @@ selectEstado.addEventListener("change", () => {
     regiaoAtiva = "todas";
     selectRegiao.value = "todas";
   }
+  atualizarMunicipios();
   aplicarFiltroArea();
+});
+
+// ---- Município: só habilita depois de escolher a UF; a lista vem da API de
+// localidades do IBGE (pública, com CORS) e a geometria da API de malhas.
+// Escolher um município enquadra o mapa nele e desenha seu limite. Os
+// hexágonos não trazem o município como atributo, então ele NÃO filtra os dados.
+const IBGE_LOCALIDADES = "https://servicodados.ibge.gov.br/api/v1/localidades/estados";
+const IBGE_MALHA = "https://servicodados.ibge.gov.br/api/v3/malhas/municipios";
+const selectMunicipio = document.getElementById("municipio-select");
+const cacheMunicipios = {}; // uf → [{id, nome}]
+let municipioGeo = null;    // GeoJSON do município escolhido (redesenhado a cada troca de fundo)
+let tokenMunicipio = 0;     // descarta respostas atrasadas de uma UF/município anterior
+
+function opcaoVazia(texto) {
+  selectMunicipio.innerHTML = "";
+  const o = document.createElement("option");
+  o.value = ""; o.textContent = texto;
+  selectMunicipio.appendChild(o);
+}
+
+opcaoVazia("Selecione uma UF primeiro"); // estado inicial: nenhuma UF escolhida
+
+function desenharMunicipio() {
+  if (map.getLayer("municipio-linha")) map.removeLayer("municipio-linha");
+  if (map.getSource("municipio")) map.removeSource("municipio");
+  if (!municipioGeo) return;
+  map.addSource("municipio", { type: "geojson", data: municipioGeo });
+  map.addLayer({
+    id: "municipio-linha", type: "line", source: "municipio",
+    paint: { "line-color": "#111111", "line-width": 2, "line-dasharray": [3, 2] }
+  });
+}
+
+function limitesDe(geo) {
+  const b = new maplibregl.LngLatBounds();
+  const ver = c => typeof c[0] === "number" ? b.extend(c) : c.forEach(ver);
+  (geo.features || [geo]).forEach(f => ver((f.geometry || f).coordinates));
+  return b;
+}
+
+async function atualizarMunicipios() {
+  const meu = ++tokenMunicipio;
+  municipioGeo = null; desenharMunicipio();
+  if (estadoAtivo === "todos") {
+    opcaoVazia("Selecione uma UF primeiro");
+    selectMunicipio.disabled = true;
+    return;
+  }
+  opcaoVazia("Carregando municípios…");
+  selectMunicipio.disabled = true;
+  try {
+    if (!cacheMunicipios[estadoAtivo]) {
+      const r = await fetch(`${IBGE_LOCALIDADES}/${estadoAtivo}/municipios?orderBy=nome`);
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      cacheMunicipios[estadoAtivo] = (await r.json()).map(m => ({ id: m.id, nome: m.nome }));
+    }
+    if (meu !== tokenMunicipio) return;
+    opcaoVazia(`Todos os municípios de ${estadoAtivo}`);
+    cacheMunicipios[estadoAtivo].forEach(m => {
+      const o = document.createElement("option");
+      o.value = m.id; o.textContent = m.nome;
+      selectMunicipio.appendChild(o);
+    });
+    selectMunicipio.disabled = false;
+  } catch (err) {
+    if (meu !== tokenMunicipio) return;
+    opcaoVazia("Lista indisponível");
+    setStatus(`Não foi possível carregar os municípios (${err.message}).`, "erro");
+  }
+}
+
+selectMunicipio.addEventListener("change", async () => {
+  const meu = ++tokenMunicipio;
+  municipioGeo = null; desenharMunicipio();
+  if (!selectMunicipio.value) return; // "Todos os municípios": só remove o limite
+  try {
+    const r = await fetch(`${IBGE_MALHA}/${selectMunicipio.value}?formato=application/vnd.geo+json&qualidade=minima`);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const geo = await r.json();
+    if (meu !== tokenMunicipio) return;
+    municipioGeo = geo;
+    desenharMunicipio();
+    map.fitBounds(limitesDe(geo), { padding: 40, duration: 800 });
+  } catch (err) {
+    if (meu !== tokenMunicipio) return;
+    setStatus(`Não foi possível carregar o limite do município (${err.message}).`, "erro");
+  }
 });
 
 // seletor de resolução de exportação — gerado a partir de RESOLUCOES,
