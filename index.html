@@ -5,6 +5,8 @@
 <title>Firmas e vínculos por hexágono H3 — Brasil</title>
 <meta name="viewport" content="initial-scale=1,maximum-scale=1,user-scalable=no" />
 
+<link rel="preconnect" href="https://s3-publico.ipea.gov.br" crossorigin />
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
 <link href="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.css" rel="stylesheet" />
 <script src="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/pmtiles@3/dist/pmtiles.js"></script>
@@ -234,7 +236,7 @@
 <script type="module">
 import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
 
-console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v39", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
+console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v40", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
 
 // ==================================================================
 // CONFIGURAÇÃO
@@ -271,6 +273,12 @@ const UF_LOOKUP_VIRTUAL = "uf_lookup_cens4.parquet"; // nome com que fica regist
 // ganharem mais anos, adicione aqui também.
 const ANOS = [2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023];
 const ANO_INICIAL = 2023;
+
+// Os parquets baixados ficam guardados no navegador (Cache API) e só são baixados de novo
+// quando este valor muda. >>> TROQUE-O SEMPRE QUE SUBSTITUIR OS PARQUETS NO SERVIDOR <<<
+// (senão quem já visitou continua vendo os dados antigos). Dica: ?semcache na URL ignora o cache.
+const VERSAO_DADOS = "2026-12-14";
+const ZOOM_INICIAL = 4;
 
 // Faixa de zoom de cada resolução (VERSÃO COM QUEBRAS, para comparar): minzoom é
 // INCLUSIVO e maxzoom EXCLUSIVO, então entre uma faixa e a seguinte sobram zooms sem
@@ -576,29 +584,57 @@ async function iniciarDuckDB() {
   setStatus("", "");
 }
 
-// baixa o parquet inteiro e registra em memória (evita bug de leitura
-// parcial por HTTP Range do DuckDB-WASM em alguns navegadores/SOs).
-// Agora é UM arquivo por resolução (não mais por resolução x ano), então
-// é buscado/registrado só uma vez e reaproveitado em toda troca de ano —
-// a mesma estratégia de memoização já usada em garantirUfLookup()
+// Carga dos parquets, em 3 camadas:
+//  1. baixarBytes(): baixa o arquivo INTEIRO (evita o bug de leitura parcial por HTTP Range
+//     do DuckDB-WASM em alguns navegadores) e guarda no Cache API do navegador, numa cache
+//     com a versão em VERSAO_DADOS: da 2ª visita em diante não baixa nada.
+//     Não depende do DuckDB, então começa antes dele ficar pronto.
+//  2. garantirParquetResolucao(): registra os bytes no DuckDB (espera o motor, se preciso).
+//  3. Só as resoluções perto do zoom atual são carregadas (ver resolucoesPara()).
+const NOME_CACHE = `rais-parquets-${VERSAO_DADOS}`;
+const USAR_CACHE = "caches" in window && !location.search.includes("semcache");
+if (USAR_CACHE) { // apaga caches de versões antigas
+  caches.keys().then(ks => ks.filter(k => k.startsWith("rais-parquets-") && k !== NOME_CACHE).forEach(k => caches.delete(k))).catch(() => {});
+}
+
+const bytesPorUrl = {}; // { [url]: Promise<Uint8Array> }
+function baixarBytes(url) {
+  if (!bytesPorUrl[url]) {
+    bytesPorUrl[url] = (async () => {
+      let cache = null;
+      if (USAR_CACHE) {
+        try {
+          cache = await caches.open(NOME_CACHE);
+          const guardado = await cache.match(url);
+          if (guardado) return new Uint8Array(await guardado.arrayBuffer());
+        } catch { cache = null; } // cache indisponível (modo privado, file://): segue sem ele
+      }
+      const resp = await fetch(url, { cache: "no-store" });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status} ao buscar ${url}`);
+      if (cache) { try { await cache.put(url, resp.clone()); } catch { /* sem espaço: ignora */ } }
+      return new Uint8Array(await resp.arrayBuffer());
+    })().catch(err => { delete bytesPorUrl[url]; throw err; }); // falha não fica memorizada: dá para tentar de novo
+  }
+  return bytesPorUrl[url];
+}
+
 let parquetsRegistrados = {}; // { [resolucao]: Promise<nomeVirtual> }
 let colunasPorArquivo = {};   // { [nomeVirtual]: Set<colunas> }
+
+function urlParquet(resolucao) { return `${DATA_BASE}/${nomeArquivoRemoto(resolucao)}`; }
 
 function garantirParquetResolucao(resolucao) {
   if (!parquetsRegistrados[resolucao]) {
     parquetsRegistrados[resolucao] = (async () => {
-      const url = `${DATA_BASE}/${nomeArquivoRemoto(resolucao)}`;
       const nomeVirtual = nomeVirtualParquet(resolucao);
-      const resp = await fetch(url, { cache: "no-store" });
-      if (!resp.ok) throw new Error(`HTTP ${resp.status} ao buscar ${url}`);
-      const buffer = new Uint8Array(await resp.arrayBuffer());
+      const [buffer] = await Promise.all([baixarBytes(urlParquet(resolucao)), duckPronto]);
       await db.registerFileBuffer(nomeVirtual, buffer);
-      // guarda quais colunas o arquivo tem: se alguma variável de VARIAVEIS
-      // não existir nele (ex.: parquet ainda sem "renda"), vira NULL em vez de quebrar
+      // guarda quais colunas o arquivo tem: se alguma variável de VARIAVEIS não existir
+      // nele (ex.: parquet ainda sem "renda"), vira NULL em vez de quebrar
       const desc = await conn.query(`DESCRIBE SELECT * FROM read_parquet('${nomeVirtual}')`);
       colunasPorArquivo[nomeVirtual] = new Set(desc.toArray().map(r => r.column_name));
       return nomeVirtual;
-    })();
+    })().catch(err => { delete parquetsRegistrados[resolucao]; throw err; });
   }
   return parquetsRegistrados[resolucao];
 }
@@ -608,14 +644,24 @@ let ufLookupPronto = null; // promise — garante que o lookup só é buscado um
 function garantirUfLookup() {
   if (!ufLookupPronto) {
     ufLookupPronto = (async () => {
-      const resp = await fetch(UF_LOOKUP_URL, { cache: "no-store" });
-      if (!resp.ok) throw new Error(`HTTP ${resp.status} ao buscar uf_lookup.parquet`);
-      const buffer = new Uint8Array(await resp.arrayBuffer());
+      const [buffer] = await Promise.all([baixarBytes(UF_LOOKUP_URL), duckPronto]);
       await db.registerFileBuffer(UF_LOOKUP_VIRTUAL, buffer);
-    })();
+    })().catch(err => { ufLookupPronto = null; throw err; });
   }
   return ufLookupPronto;
 }
+
+// LARGADA EM PARALELO: o motor DuckDB e o(s) parquet(s) da tela inicial começam a carregar
+// já aqui, sem esperar o mapa terminar de abrir
+const duckPronto = iniciarDuckDB();
+duckPronto.catch(() => {}); // o erro é mostrado por quem espera (carregarAno)
+
+// resoluções necessárias num zoom: a faixa visível + meio nível de antecedência
+// (a próxima já vai sendo carregada) e de sobra (voltar não rebaixa nada)
+function resolucoesPara(zoom) {
+  return RESOLUCOES.filter(i => zoom >= i.minzoom - 0.5 && zoom < i.maxzoom + 0.5);
+}
+resolucoesPara(ZOOM_INICIAL).forEach(i => baixarBytes(urlParquet(i.res)).catch(() => {}));
 
 // subquery base: lê o parquet da resolução, filtra pelo ano (coluna
 // "year" no arquivo novo) e já renomeia F001/T001 para os nomes
@@ -714,7 +760,8 @@ async function recalcularClassificacao() {
   setStatus("Calculando classificação…", "loading");
   try {
     const resultados = await Promise.all(
-      RESOLUCOES.map(async info => [info.res, await calcularBreaks(info.res, token)])
+      RESOLUCOES.filter(info => atualizada[info.res] === token) // só as que têm dados carregados
+        .map(async info => [info.res, await calcularBreaks(info.res, token)])
     );
     if (token !== requisicaoAtual) return;
     resultados.forEach(([res, breaks]) => { if (breaks) breaksPorResolucao[res] = sanitizarBreaks(breaks); else delete breaksPorResolucao[res]; });
@@ -726,17 +773,61 @@ async function recalcularClassificacao() {
   }
 }
 
+// atualizada[res] = token da última carga completa daquela resolução; se for diferente de
+// requisicaoAtual, os dados dela estão velhos (ano/variável/filtro mudou desde então)
+const atualizada = {}, emCarga = {};
+
 async function carregarAno(ano) {
   const token = ++requisicaoAtual;
   setStatus(`Carregando dados de ${ano}…`, "loading");
   try {
-    await Promise.all(RESOLUCOES.map(info => aplicarAtributos(info.res, ano, token)));
+    const necessarias = resolucoesPara(map.getZoom());
+    // as outras resoluções ficam vazias (não aparecem mesmo) e só carregam quando o zoom chegar perto
+    RESOLUCOES.filter(i => !necessarias.includes(i)).forEach(i => {
+      map.removeFeatureState({ source: "hex", sourceLayer: sourceLayerId(i.res) });
+      delete breaksPorResolucao[i.res]; delete atualizada[i.res];
+    });
+    necessarias.forEach(info => { emCarga[info.res] = token; }); // evita carga duplicada pelo zoomend
+    try {
+      await Promise.all(necessarias.map(info => aplicarAtributos(info.res, ano, token)));
+    } finally {
+      necessarias.forEach(info => { if (emCarga[info.res] === token) delete emCarga[info.res]; });
+    }
     if (token !== requisicaoAtual) return;
+    necessarias.forEach(info => { atualizada[info.res] = token; });
     await recalcularClassificacao();
   } catch (err) {
     if (token === requisicaoAtual) setStatus(`Erro ao carregar ${ano}: ${err.message}`, "erro");
     console.error(err);
   }
+}
+
+// carga sob demanda de UMA resolução (o zoom chegou perto da faixa dela)
+async function carregarResolucao(res) {
+  const token = requisicaoAtual;
+  if (atualizada[res] === token || emCarga[res] === token) return;
+  emCarga[res] = token;
+  setStatus(`Carregando hexágonos (resolução ${res})…`, "loading");
+  try {
+    await aplicarAtributos(res, anoAtivo, token);
+    if (token !== requisicaoAtual) return;
+    const breaks = await calcularBreaks(res, token);
+    if (token !== requisicaoAtual) return;
+    if (breaks) breaksPorResolucao[res] = sanitizarBreaks(breaks); else delete breaksPorResolucao[res];
+    atualizada[res] = token;
+    repintarCamadas();
+    setStatus("", "");
+  } catch (err) {
+    if (token === requisicaoAtual) setStatus(`Erro ao carregar a resolução ${res}: ${err.message}`, "erro");
+    console.error(err);
+  } finally {
+    if (emCarga[res] === token) delete emCarga[res];
+  }
+}
+
+function garantirResolucoesNoZoom() {
+  if (!conn) return; // motor ainda não pronto: carregarAno() inicial já cuida disso
+  resolucoesPara(map.getZoom()).forEach(i => carregarResolucao(i.res));
 }
 
 // ==================================================================
@@ -749,7 +840,7 @@ const map = new maplibregl.Map({
   container: "map",
   style: BASEMAPS[FUNDO_INICIAL].style,
   center: [-51, -15],
-  zoom: 4
+  zoom: ZOOM_INICIAL
 });
 
 map.addControl(new maplibregl.NavigationControl(), "top-right");
@@ -997,9 +1088,10 @@ function adicionarCamadasHex() {
 
 map.on("load", async () => {
   adicionarCamadasHex();
-  await iniciarDuckDB();
+  try { await duckPronto; } catch (err) { setStatus(`Erro ao iniciar o motor de consulta: ${err.message}`, "erro"); return; }
   await carregarAno(anoAtivo);
 });
+map.on("zoomend", garantirResolucoesNoZoom); // zoom perto de uma faixa nova → carrega essa resolução
 
 // ==================================================================
 // Legenda (discreta — uma cor por classe)
