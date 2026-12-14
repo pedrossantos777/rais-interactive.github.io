@@ -234,7 +234,7 @@
 <script type="module">
 import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
 
-console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v38", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
+console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v39", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
 
 // ==================================================================
 // CONFIGURAÇÃO
@@ -553,7 +553,6 @@ function buildFillOpacityExpr() {
 function repintarCamadas() {
   RESOLUCOES.forEach(info => {
     map.setPaintProperty(layerId(info.res), "fill-color", buildFillColorExpr(info.res));
-    map.setPaintProperty(layerId(info.res), "fill-outline-color", buildFillColorExpr(info.res));
     map.setPaintProperty(layerId(info.res), "fill-opacity", buildFillOpacityExpr());
   });
   atualizarLegenda();
@@ -796,7 +795,7 @@ function adicionarRotulos() {
 // (Satélite) nada disso se aplica e as funções não fazem nada.
 // ------------------------------------------------------------------
 // bairros só aparecem a partir deste zoom (o zoom máximo do mapa é 22)
-const ZOOM_MIN_BAIRROS = 15;
+const ZOOM_MIN_BAIRROS = 14; // vale para a camada "bairros" e para os nomes de bairro que o próprio estilo já traz
 // estradas redesenhadas por cima dos hexágonos, da menos para a mais importante
 // (a mais importante fica por cima). "largura" = pares [zoom, espessura em px]
 const RUAS_PRINCIPAIS = [
@@ -839,9 +838,25 @@ function adicionarRuasPrincipais(antesDe) {
 
 // nomes de bairros por cima de tudo (ganham prioridade sobre os outros rótulos),
 // só em zoom próximo. Usa a mesma fonte de texto que o estilo já usa nos lugares.
+// o estilo (Claro/Ruas) já traz nomes de bairro próprios, que aparecem a partir do
+// zoom ~11. Aqui o zoom mínimo das camadas de "place" que só tratam de bairro
+// (suburb/quarter/neighbourhood) sobe para ZOOM_MIN_BAIRROS. Camadas mistas, que
+// também têm cidade/vila, ficam como estão para não sumir com esses nomes.
+function limitarBairrosDoEstilo() {
+  map.getStyle().layers
+    .filter(l => l.type === "symbol" && l["source-layer"] === "place" && l.id !== "bairros")
+    .forEach(l => {
+      const f = JSON.stringify(map.getFilter(l.id) || "") + l.id;
+      if (/suburb|quarter|neighbou?rhood/i.test(f) && !/city|town|village|hamlet|state|country|island|continent/i.test(f)) {
+        map.setLayerZoomRange(l.id, Math.max(l.minzoom || 0, ZOOM_MIN_BAIRROS), l.maxzoom ?? 24);
+      }
+    });
+}
+
 function adicionarBairros() {
   const fonte = fonteVetorial();
   if (!fonte) return;
+  limitarBairrosDoEstilo();
   // fonte: reaproveita uma que o estilo já carrega (negrito de preferência, nunca itálico)
   const fontes = map.getStyle().layers
     .filter(l => l.type === "symbol" && l["source-layer"] === "place" && l.layout && l.layout["text-font"])
@@ -857,7 +872,7 @@ function adicionarBairros() {
     layout: {
       "text-field": ["get", "name"],
       "text-font": fonte_texto || ["Noto Sans Regular"],
-      "text-size": ["interpolate", ["linear"], ["zoom"], 15, 11, 18, 15],
+      "text-size": ["interpolate", ["linear"], ["zoom"], ZOOM_MIN_BAIRROS, 11, 18, 15],
       "text-transform": "uppercase",
       "text-letter-spacing": 0.08,
       "text-max-width": 7
@@ -932,8 +947,8 @@ function adicionarCamadasHex() {
       paint: {
         "fill-color": breaksPorResolucao[info.res] ? buildFillColorExpr(info.res) : "#cccccc",
         "fill-opacity": breaksPorResolucao[info.res] ? buildFillOpacityExpr() : 0.5,
-        // a borda é pintada com a MESMA cor do preenchimento: sem contorno visível entre hexágonos
-        "fill-outline-color": breaksPorResolucao[info.res] ? buildFillColorExpr(info.res) : "#cccccc"
+        // sem borda: desliga o antialias, que é o que desenha o contorno de 1 px do polígono
+        "fill-antialias": false
       }
     }, antesDe);
 
