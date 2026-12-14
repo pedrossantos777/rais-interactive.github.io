@@ -234,7 +234,7 @@
 <script type="module">
 import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
 
-console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v36", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
+console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v37", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
 
 // ==================================================================
 // CONFIGURAÇÃO
@@ -272,11 +272,15 @@ const UF_LOOKUP_VIRTUAL = "uf_lookup_cens4.parquet"; // nome com que fica regist
 const ANOS = [2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023];
 const ANO_INICIAL = 2023;
 
+// Faixa de zoom de cada resolução. minzoom é INCLUSIVO e maxzoom EXCLUSIVO, então o
+// maxzoom de uma faixa deve ser igual ao minzoom da seguinte (sem buraco nem sobreposição).
+// Em zooms inteiros: r3 = 0–4, r5 = 5–7, r7 = 8–10, r9 = 11 em diante.
+// Mudar aqui só funciona dentro do que o PMTiles tem gravado por camada (ver `pmtiles show`).
 const RESOLUCOES = [
   { res: 3, minzoom: 0,  maxzoom: 5  },
-  { res: 5, minzoom: 5,  maxzoom: 7  },
-  { res: 7, minzoom: 7,  maxzoom: 10 },
-  { res: 9, minzoom: 10, maxzoom: 24 } // maxzoom alto de propósito: o PMTiles só tem tiles até o zoom 14, mas o MapLibre amplia (overzoom) o último nível; um maxzoom baixo aqui faz os hexágonos sumirem ao aproximar
+  { res: 5, minzoom: 5,  maxzoom: 8  },
+  { res: 7, minzoom: 8,  maxzoom: 11 },
+  { res: 9, minzoom: 11, maxzoom: 24 } // maxzoom alto de propósito: o PMTiles só tem tiles até o zoom 14, mas o MapLibre amplia (overzoom) o último nível; um maxzoom baixo aqui faz os hexágonos sumirem ao aproximar
 ];
 
 const PALETAS = {
