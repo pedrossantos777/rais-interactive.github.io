@@ -52,16 +52,14 @@
 
   #opacidade-valor { font-weight: 400; color: #666; }
 
-  /* seletor de fundo: cartões com miniatura */
+  /* seletor de fundo: botões só com o nome */
   .fundos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   #controls .fundos button.fundo-card {
-    margin: 0; padding: 0; background: #fff; color: #222; font-weight: 500; font-size: 12px;
+    margin: 0; padding: 8px 2px; background: #fff; color: #222; font-weight: 500; font-size: 13px;
     border: 2px solid #d5d5d5; border-radius: 6px; overflow: hidden; text-align: center;
   }
   #controls .fundos button.fundo-card:hover { background: #fff; border-color: #9bb; }
   #controls .fundos button.fundo-card[aria-checked="true"] { border-color: #21908d; box-shadow: 0 0 0 1px #21908d; font-weight: 700; }
-  .fundo-card img { display: block; width: 100%; height: 56px; object-fit: cover; }
-  .fundo-card span { display: block; padding: 4px 2px 5px; }
   #municipio-select:disabled { color: #888; background: #f3f3f3; }
 
   #status {
@@ -236,7 +234,7 @@
 <script type="module">
 import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
 
-console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v41", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
+console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v42", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
 
 // ==================================================================
 // CONFIGURAÇÃO
@@ -335,7 +333,7 @@ const CLASSES_MIN = 4, CLASSES_MAX = 8, CLASSES_INICIAL = 5;
 // primeira camada de texto do estilo, então nomes de ruas, cidades e limites
 // ficam por cima deles (ver primeiroRotulo()). "Satélite" é imagem: os nomes
 // vêm numa camada separada ("rotulos") posta por cima dos hexágonos.
-// `miniatura` é a imagem (SVG embutido, sem download) do cartão no menu. <<<
+// O menu mostra um botão só com o nome de cada fundo. <<<
 function baseRaster(tiles, attribution) {
   return {
     version: 8,
@@ -343,26 +341,17 @@ function baseRaster(tiles, attribution) {
     layers: [{ id: "basemap", type: "raster", source: "basemap" }]
   };
 }
-const svgUri = corpo => "data:image/svg+xml;utf8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 56" preserveAspectRatio="xMidYMid slice">${corpo}</svg>`);
-const MINIATURAS = {
-  claro: svgUri(`<rect width="120" height="56" fill="#f2f2f0"/><path d="M0 40C30 34 60 46 120 30V56H0Z" fill="#d6e3ea"/><g stroke="#fff" stroke-width="3" fill="none"><path d="M0 14H120M0 30H70M30 0V56M84 0V40"/></g><g stroke="#fff" stroke-width="1.6" fill="none"><path d="M0 22H120M58 0V56M104 0V30"/></g><path d="M0 8L120 44" stroke="#e2e2de" stroke-width="2"/>`),
-  ruas: svgUri(`<rect width="120" height="56" fill="#f3efe4"/><path d="M70 0H120V26H88Z" fill="#cfe5b5"/><path d="M0 40C30 34 60 48 120 32V56H0Z" fill="#a9d3ee"/><g stroke="#fff" stroke-width="4" fill="none"><path d="M0 14H120M30 0V56M84 0V40"/></g><path d="M0 28L120 8" stroke="#f7c35f" stroke-width="4"/><path d="M0 28L120 8" stroke="#e29a2f" stroke-width="1" fill="none"/><path d="M58 0V56M0 22H120" stroke="#fff" stroke-width="2"/>`),
-  satelite: svgUri(`<defs><filter id="r"><feTurbulence type="fractalNoise" baseFrequency=".09" numOctaves="3" seed="4"/><feColorMatrix values="0 0 0 0 .22  0 0 0 0 .3  0 0 0 0 .16  .9 .9 0 0 -.25"/></filter></defs><rect width="120" height="56" fill="#4b5a34"/><rect width="120" height="56" filter="url(#r)" opacity=".9"/><path d="M0 44C34 36 62 50 120 36V56H0Z" fill="#1f3d4a"/><path d="M0 16L120 22M40 0L52 56" stroke="#b9ab8c" stroke-width="1.4" opacity=".75"/>`)
-};
 const BASEMAPS = {
   claro: {
     label: "Claro",
-    miniatura: MINIATURAS.claro,
     style: "https://tiles.openfreemap.org/styles/positron"
   },
   ruas: {
     label: "Ruas",
-    miniatura: MINIATURAS.ruas,
     style: "https://tiles.openfreemap.org/styles/liberty"
   },
   satelite: {
     label: "Satélite",
-    miniatura: MINIATURAS.satelite,
     style: baseRaster(["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"], "Esri, Maxar, Earthstar Geographics"),
     rotulos: ["https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"]
   }
@@ -1267,7 +1256,7 @@ inputOpacidade.addEventListener("input", () => {
   RESOLUCOES.forEach(info => map.setPaintProperty(layerId(info.res), "fill-opacity", buildFillOpacityExpr()));
 });
 
-// cartões de fundo (miniatura + nome). Trocar de fundo recria o estilo inteiro,
+// botões de fundo (só o nome). Trocar de fundo recria o estilo inteiro,
 // então as camadas dos hexágonos e do município são adicionadas de novo.
 const caixaFundos = document.getElementById("fundo-opcoes");
 function marcarFundo() {
@@ -1277,7 +1266,7 @@ Object.keys(BASEMAPS).forEach(fundo => {
   const b = document.createElement("button");
   b.type = "button"; b.className = "fundo-card"; b.dataset.fundo = fundo;
   b.setAttribute("role", "radio");
-  b.innerHTML = `<img src="${BASEMAPS[fundo].miniatura}" alt="" /><span>${BASEMAPS[fundo].label}</span>`;
+  b.textContent = BASEMAPS[fundo].label;
   b.addEventListener("click", () => {
     if (fundo === fundoAtivo) return;
     fundoAtivo = fundo;
