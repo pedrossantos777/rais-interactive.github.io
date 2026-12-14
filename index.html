@@ -236,7 +236,7 @@
 <script type="module">
 import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
 
-console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v40", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
+console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v41", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
 
 // ==================================================================
 // CONFIGURAÇÃO
@@ -929,18 +929,23 @@ function adicionarRuasPrincipais(antesDe) {
 
 // nomes de bairros por cima de tudo (ganham prioridade sobre os outros rótulos),
 // só em zoom próximo. Usa a mesma fonte de texto que o estilo já usa nos lugares.
-// o estilo (Claro/Ruas) já traz nomes de bairro próprios, que aparecem a partir do
-// zoom ~11. Aqui o zoom mínimo das camadas de "place" que só tratam de bairro
-// (suburb/quarter/neighbourhood) sobe para ZOOM_MIN_BAIRROS. Camadas mistas, que
-// também têm cidade/vila, ficam como estão para não sumir com esses nomes.
+// o estilo (Claro/Ruas) já traz nomes de bairro próprios, que aparecem a partir do zoom ~11.
+// Em TODA camada de nomes de lugar do estilo ("place"), somamos ao filtro original a
+// condição "classe diferente de suburb/quarter/neighbourhood": os bairros saem dessas
+// camadas e só aparecem pela camada "bairros" (a partir de ZOOM_MIN_BAIRROS). Cidades, vilas e
+// ilhas, mesmo na mesma camada, continuam como estavam. Mesma técnica de removerPontosDeOnibus().
+const CLASSES_BAIRRO = ["suburb", "quarter", "neighbourhood"];
 function limitarBairrosDoEstilo() {
   map.getStyle().layers
     .filter(l => l.type === "symbol" && l["source-layer"] === "place" && l.id !== "bairros")
     .forEach(l => {
-      const f = JSON.stringify(map.getFilter(l.id) || "") + l.id;
-      if (/suburb|quarter|neighbou?rhood/i.test(f) && !/city|town|village|hamlet|state|country|island|continent/i.test(f)) {
-        map.setLayerZoomRange(l.id, Math.max(l.minzoom || 0, ZOOM_MIN_BAIRROS), l.maxzoom ?? 24);
-      }
+      const original = map.getFilter(l.id);
+      const texto = JSON.stringify(original || "");
+      const ehExpressao = !texto.includes("$type") && /"get"|"match"|"literal"/.test(texto);
+      const semBairros = ehExpressao
+        ? ["!", ["in", ["get", "class"], ["literal", CLASSES_BAIRRO]]]
+        : ["!in", "class", ...CLASSES_BAIRRO];
+      map.setFilter(l.id, original ? ["all", original, semBairros] : semBairros);
     });
 }
 
