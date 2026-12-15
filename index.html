@@ -264,7 +264,7 @@
 <script type="module">
 import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
 
-console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v47", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
+console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v48", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
 
 // ==================================================================
 // CONFIGURAÇÃO
@@ -1032,15 +1032,12 @@ function mostrarPopupHex(res, hexId, lngLat, html) {
 }
 
 // conteúdo do popup: identificação do hexágono, o "Valor exibido" (a variável pintada no
-// mapa) em negrito no topo e, abaixo, todas as variáveis agrupadas por tema
+// mapa) em negrito no topo e, abaixo, só as variáveis do TEMA selecionado no menu
 function htmlPopup(hexId, row, valor) {
-  const secoes = Object.entries(GRUPOS).map(([g, info]) => {
-    const linhas = CHAVES.filter(k => VARIAVEIS[k].grupo === g)
-      .map(k => `<tr><th>${VARIAVEIS[k].label}</th><td>${formatarNumero(row ? num(row[k]) : null)}</td></tr>`).join("");
-    return linhas ? `<tr class="pop-grupo"><th colspan="2">${info.label}</th></tr>${linhas}` : "";
-  }).join("");
-  return `<div class="pop-topo"><b>Hexágono</b> <code>${hexId}</code><br>Ano ${anoAtivo}</div>` +
-    `<table class="pop-tab"><tbody><tr class="pop-valor"><th>Valor exibido</th><td>${formatarNumero(valor)}</td></tr>${secoes}</tbody></table>`;
+  const linhas = CHAVES.filter(k => VARIAVEIS[k].grupo === grupoAtivo)
+    .map(k => `<tr><th>${VARIAVEIS[k].label}</th><td>${formatarNumero(row ? num(row[k]) : null)}</td></tr>`).join("");
+  return `<div class="pop-topo"><b>Hexágono</b> <code>${hexId}</code><br>Ano ${anoAtivo} · ${GRUPOS[grupoAtivo].label}</div>` +
+    `<table class="pop-tab"><tbody><tr class="pop-valor"><th>Valor exibido</th><td>${formatarNumero(valor)}</td></tr>${linhas}</tbody></table>`;
 }
 
 let eventosHexRegistrados = false;
