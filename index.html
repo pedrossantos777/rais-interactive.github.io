@@ -65,6 +65,8 @@
   #controls button.icone svg { width: 20px; height: 20px; }
   #config-mapa { background: #f5f8f8; border: 1px solid #dde6e6; border-radius: 6px; padding: 10px; margin-bottom: 12px; }
   #config-mapa[hidden] { display: none; }
+  #controls label.opcao-check { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-weight: 500; cursor: pointer; }
+  #controls label.opcao-check input { width: 16px; height: 16px; margin: 0; }
 
   /* temas (grupos de variáveis): 4 botões com ícone */
   .grupos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
@@ -222,6 +224,8 @@
 
     <label for="opacidade-input">Opacidade da camada: <span id="opacidade-valor">85%</span></label>
     <input type="range" id="opacidade-input" min="0" max="100" value="85" />
+
+    <label class="opcao-check"><input type="checkbox" id="bairros-check" checked /> Mostrar nomes dos bairros</label>
   </div>
 
   <label for="ano-select">Ano</label>
@@ -264,7 +268,7 @@
 <script type="module">
 import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
 
-console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v48", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
+console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v49", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
 
 // ==================================================================
 // CONFIGURAÇÃO
@@ -968,6 +972,8 @@ function limitarBairrosDoEstilo() {
     });
 }
 
+let mostrarBairros = true; // checkbox da engrenagem; vale também depois de trocar o fundo
+
 function adicionarBairros() {
   const fonte = fonteVetorial();
   if (!fonte) return;
@@ -985,6 +991,7 @@ function adicionarBairros() {
     minzoom: ZOOM_MIN_BAIRROS,
     filter: ["in", ["get", "class"], ["literal", ["suburb", "quarter", "neighbourhood"]]],
     layout: {
+      visibility: mostrarBairros ? "visible" : "none",
       "text-field": ["get", "name"],
       "text-font": fonte_texto || ["Noto Sans Regular"],
       "text-size": ["interpolate", ["linear"], ["zoom"], ZOOM_MIN_BAIRROS, 11, 18, 15],
@@ -1275,6 +1282,12 @@ Object.entries(GRUPOS).forEach(([g, info]) => {
 marcarGrupo();
 preencherVariaveis();
 selectVariavel.addEventListener("change", () => escolherVariavel(selectVariavel.value));
+
+// nomes dos bairros: liga/desliga a camada "bairros" (e os bairros do fundo já foram retirados)
+document.getElementById("bairros-check").addEventListener("change", e => {
+  mostrarBairros = e.target.checked;
+  if (map.getLayer("bairros")) map.setLayoutProperty("bairros", "visibility", mostrarBairros ? "visible" : "none");
+});
 
 // engrenagem: abre/fecha as configurações do mapa (classificação, classes, paleta, opacidade)
 const botaoConfig = document.getElementById("config-btn");
