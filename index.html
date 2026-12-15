@@ -52,6 +52,30 @@
 
   #opacidade-valor { font-weight: 400; color: #666; }
 
+  /* engrenagem (canto do painel) e a caixa de configurações que ela abre */
+  #painel-intro { position: relative; }
+  #painel-intro h1 { padding-right: 44px; }
+  #controls button.icone {
+    position: absolute; top: 0; right: 0; width: 36px; height: 36px; margin: 0; padding: 6px;
+    display: flex; align-items: center; justify-content: center;
+    background: #fff; color: #333; border: 1px solid #ccc; border-radius: 50%;
+  }
+  #controls button.icone:hover { background: #eef5f5; }
+  #controls button.icone[aria-expanded="true"] { background: #21908d; color: #fff; border-color: #21908d; }
+  #controls button.icone svg { width: 20px; height: 20px; }
+  #config-mapa { background: #f5f8f8; border: 1px solid #dde6e6; border-radius: 6px; padding: 10px; margin-bottom: 12px; }
+  #config-mapa[hidden] { display: none; }
+
+  /* temas (grupos de variáveis): 4 botões com ícone */
+  .grupos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  #controls .grupos button.grupo-card {
+    margin: 0; padding: 8px 2px 6px; background: #fff; color: #444; font-size: 11px; font-weight: 600;
+    border: 2px solid #d5d5d5; border-radius: 6px; display: flex; flex-direction: column; align-items: center; gap: 3px;
+  }
+  #controls .grupos button.grupo-card:hover { background: #f3f9f9; border-color: #9bb; }
+  #controls .grupos button.grupo-card[aria-checked="true"] { border-color: #21908d; color: #21908d; box-shadow: 0 0 0 1px #21908d; }
+  .grupo-card svg { width: 24px; height: 24px; }
+
   /* seletor de fundo: botões só com o nome */
   .fundos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   #controls .fundos button.fundo-card {
@@ -106,16 +130,17 @@
   #legend .nota { font-size: 12px; color: #777; margin-top: 6px; }
 
   .maplibregl-popup { z-index: 2; } /* acima da legenda e do painel (z-index 1) */
-  .maplibregl-popup-content { font-size: 13px; padding: 12px 14px 10px; }
+  .maplibregl-popup-content { font-size: 13px; padding: 12px 14px 10px; max-height: 60vh; overflow-y: auto; }
   .pop-topo { margin-bottom: 8px; padding-right: 16px; line-height: 1.5; }
   .pop-topo code { font-size: 12px; background: #f1f1f1; padding: 1px 5px; border-radius: 3px; word-break: break-all; }
   .pop-tab { border-collapse: collapse; width: 100%; }
+  .pop-tab tr.pop-grupo th { padding-top: 10px; font-weight: 700; color: #21908d; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; border-bottom: 1px solid #bbb; }
   .pop-tab th, .pop-tab td { padding: 3px 0; border-bottom: 1px solid #eee; vertical-align: top; }
   .pop-tab th { text-align: left; font-weight: 400; color: #444; padding-right: 16px; }
   .pop-tab td { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .pop-tab thead th { font-weight: 600; color: #111; border-bottom: 1px solid #bbb; }
   .pop-tab thead th:last-child { text-align: right; padding-right: 0; }
-  .pop-tab tr.pop-valor th, .pop-tab tr.pop-valor td { font-weight: 700; color: #111; font-size: 14px; border-top: 2px solid #999; border-bottom: none; padding-top: 6px; }
+  .pop-tab tr.pop-valor th, .pop-tab tr.pop-valor td { font-weight: 700; color: #111; font-size: 14px; border-bottom: 2px solid #999; padding-bottom: 6px; }
 
   #toggle-controls {
     position: absolute;
@@ -138,7 +163,7 @@
   #controls.collapsed { display: none; }
 
   @media (max-width: 640px) {
-    #controls { width: min(280px, 85vw); }
+    #controls { width: min(280px, 85vw); padding-top: 58px; } /* espaço para o botão ☰/✕, que fica sobre o canto do painel */
     /* celular: a legenda ocupa a largura da tela, com fonte um pouco menor, e some
        (visibility, para manter o layout medido) enquanto o painel está aberto, para
        nunca ficar por cima dele */
@@ -176,32 +201,37 @@
 <div id="controls">
   <div id="painel-intro">
     <h1>RAIS agregada em H3 - informações sobre vínculos e estabelecimentos</h1>
-    <p>Mapa interativo de dados da RAIS agregados por hexágonos em H3. Escolha uma variável para visualizar os dados. Filtros são feitos a partir da Região/UF. Os intervalos de classificação podem ser gerados por quantis/Jenks/intervalos iguais. Os dados podem ser exportados em CSV.</p>
+    <p>Mapa interativo de dados agregados por hexágonos em H3. Escolha o tema (Emprego, Saúde, Educação ou Demografia) e a variável para visualizar os dados. Filtros são feitos a partir da Região/UF. Os dados podem ser exportados em CSV.</p>
+    <button id="config-btn" class="icone" type="button" aria-expanded="false" aria-controls="config-mapa" aria-label="Configurações do mapa" title="Configurações do mapa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+  </div>
+
+  <!-- engrenagem: método de classificação, número de classes, paleta e opacidade -->
+  <div id="config-mapa" hidden>
+    <label for="metodo-select">Método de classificação</label>
+    <select id="metodo-select">
+      <option value="quantis">Quantis</option>
+      <option value="igual">Intervalos iguais</option>
+      <option value="jenks">Natural breaks (Jenks)</option>
+    </select>
+
+    <label for="classes-select">Número de classes</label>
+    <select id="classes-select"></select>
+
+    <label for="paleta-select">Paleta de cores</label>
+    <select id="paleta-select"></select>
+
+    <label for="opacidade-input">Opacidade da camada: <span id="opacidade-valor">85%</span></label>
+    <input type="range" id="opacidade-input" min="0" max="100" value="85" />
   </div>
 
   <label for="ano-select">Ano</label>
   <select id="ano-select"></select>
 
+  <label id="grupo-label">Tema</label>
+  <div id="grupo-opcoes" class="grupos" role="radiogroup" aria-labelledby="grupo-label"></div>
+
   <label for="variavel-select">Variável</label>
   <select id="variavel-select"></select>
-
-  <hr />
-
-  <label for="metodo-select">Método de classificação</label>
-  <select id="metodo-select">
-    <option value="quantis">Quantis</option>
-    <option value="igual">Intervalos iguais</option>
-    <option value="jenks">Natural breaks (Jenks)</option>
-  </select>
-
-  <label for="classes-select">Número de classes</label>
-  <select id="classes-select"></select>
-
-  <label for="paleta-select">Paleta de cores</label>
-  <select id="paleta-select"></select>
-
-  <label for="opacidade-input">Opacidade da camada: <span id="opacidade-valor">85%</span></label>
-  <input type="range" id="opacidade-input" min="0" max="100" value="85" />
 
   <hr />
 
@@ -234,7 +264,7 @@
 <script type="module">
 import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
 
-console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v43", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
+console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v47", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
 
 // ==================================================================
 // CONFIGURAÇÃO
@@ -247,35 +277,30 @@ console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v43", "background: #21908d
 //   1) geometria_cens.pmtiles      → forma dos hexágonos (1 arquivo só,
 //      todas as resoluções e UFs; nunca muda por ano). URL: PMTILES_URL.
 //      PRECISA ter as camadas h3_r03, h3_r05, h3_r07 e h3_r09.
-//   2) uf_lookup_cens.parquet         → tabela h3_address → uf, usada só
-//      quando um filtro de Região/UF está ativo. URL: UF_LOOKUP_URL.
-//   3) hex_r03_cens.parquet,
-//      hex_r05_cens.parquet,
-//      hex_r07_cens.parquet,
-//      hex_r09_cens.parquet      → um arquivo POR RESOLUÇÃO (3/5/7/9),
-//      cada um com TODOS os anos juntos dentro da coluna "ano" e as
-//      colunas de valor: n_firmas, qt_vinc_ativos e os 8 setores (ver VARIAVEIS).
-//      O nome de cada um é montado pela função nomeArquivoRemoto(),
-//      logo abaixo de RESOLUCOES. O filtro de ano é feito em SQL
-//      (WHERE year = ...), não trocando de arquivo — ver baseOrigem().
-const BASE_URL = "https://s3-publico.ipea.gov.br/h3br"; // raiz; os 6 arquivos ficam na subpasta rais_setores/
+//   2) df_uni_cens_variaveis_test.parquet → UM arquivo com TODAS as resoluções e anos.
+//      Colunas: h3_address, h3_res (3/5/7/9 — é por ela que o HTML separa as
+//      resoluções), year, abbrev_state (UF), code_muni e name_muni (município) e as
+//      colunas de valor (ver VARIAVEIS). URL: PARQUET_URL. O filtro de resolução, ano,
+//      Região/UF e município é feito em SQL — ver baseOrigem() e condicaoSQLArea().
+const BASE_URL = "https://s3-publico.ipea.gov.br/h3br"; // raiz; os 2 arquivos ficam na subpasta rais_setores/
 const PMTILES_URL = `${BASE_URL}/rais_setores/geometria_cens.pmtiles`; // arquivo (1)
-const DATA_BASE = `${BASE_URL}/rais_setores`; // pasta dos parquets de atributos e do uf_lookup (ajuste aqui se o caminho mudar)
-const UF_LOOKUP_URL = `${DATA_BASE}/uf_lookup_cens.parquet`; // arquivo (2) — nome remoto
-const UF_LOOKUP_VIRTUAL = "uf_lookup_cens4.parquet"; // nome com que fica registrado dentro do DuckDB (pode ser diferente do nome remoto acima)
+const DATA_BASE = `${BASE_URL}/rais_setores`; // pasta do parquet de atributos (ajuste aqui se o caminho mudar)
+const PARQUET_URL = `${DATA_BASE}/df_uni_cens_variaveis_test.parquet`; // arquivo (2) — nome remoto
+const PARQUET_VIRTUAL = "df_uni_cens_variaveis_test.parquet"; // nome com que fica registrado dentro do DuckDB
+const COLUNA_RES = "h3_res"; // coluna do parquet com a resolução H3 de cada linha (3, 5, 7 ou 9)
 
 // anos disponíveis no seletor "Ano" — PRECISA bater com os anos que
-// realmente existem dentro da coluna "ano" dos arquivos hex_rXX_cens.parquet
-// (arquivo 3 acima). Isso aqui só alimenta o <select>; quem filtra de
-// fato é o WHERE year = ... montado em baseOrigem(). Se os arquivos
-// ganharem mais anos, adicione aqui também.
+// realmente existem dentro da coluna "year" do parquet de atributos
+// (arquivo 2 acima). Isso aqui só alimenta o <select>; quem filtra de
+// fato é o WHERE year = ... montado em baseOrigem(). Se o arquivo
+// ganhar mais anos, adicione aqui também.
 const ANOS = [2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023];
 const ANO_INICIAL = 2023;
 
 // Os parquets baixados ficam guardados no navegador (Cache API) e só são baixados de novo
 // quando este valor muda. >>> TROQUE-O SEMPRE QUE SUBSTITUIR OS PARQUETS NO SERVIDOR <<<
 // (senão quem já visitou continua vendo os dados antigos). Dica: ?semcache na URL ignora o cache.
-const VERSAO_DADOS = "2026-12-14";
+const VERSAO_DADOS = "2026-12-15";
 const ZOOM_INICIAL = 4;
 
 // Faixa de zoom de cada resolução. minzoom é INCLUSIVO e maxzoom EXCLUSIVO, então o
@@ -300,27 +325,49 @@ const PALETAS = {
 };
 const PALETA_INICIAL = "viridis";
 
-// chaves internas (n_firmas/qt_vinc_ativos) continuam as mesmas em todo
-// o app — os parquets novos trazem F001/T001, então o alias é feito na
-// própria consulta SQL (ver baseOrigem()), sem precisar tocar no resto
-// do código (legenda, popup, fórmula, export)
-// >>> VARIÁVEIS DO SELETOR. Chave = apelido curto (é o nome usado nas
-// fórmulas SQL, no popup e no CSV). "coluna" = nome REAL da coluna no
-// parquet (pode ter espaço/acento). Para incluir uma variável nova, é só
-// acrescentar uma linha aqui. "inteiro: true" arredonda o valor para o
-// inteiro mais próximo já na consulta (ex.: renda). <<<
+// >>> TEMAS (grupos de variáveis) do menu: cada um vira um botão com ícone (SVG) que
+// filtra a lista "Variável". A ordem aqui é a ordem dos botões e do popup. <<<
+const ICONE = corpo => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${corpo}</svg>`;
+const GRUPOS = {
+  emprego:    { label: "Emprego",    icone: ICONE('<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>') },
+  saude:      { label: "Saúde",      icone: ICONE('<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>') },
+  educacao:   { label: "Educação",   icone: ICONE('<path d="M22 10 12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/>') },
+  demografia: { label: "Demografia", icone: ICONE('<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>') }
+};
+
+// >>> VARIÁVEIS DO SELETOR. Chave = apelido curto (usado no SQL, no popup e no CSV).
+// "coluna" = nome REAL da coluna no parquet. "grupo" = tema (chave de GRUPOS acima).
+// Para incluir uma variável nova, é só acrescentar uma linha. "inteiro: true"
+// arredonda o valor para o inteiro mais próximo já na consulta (ex.: renda).
+// Colunas que não existirem no parquet viram vazio (NULL), sem quebrar nada.
+// F001 = firmas; T001 = vínculos ativos (total); T002–T009 = vínculos por setor;
+// R001 = renda; qt_* = quantidade de PESSOAS. <<<
 const VARIAVEIS = {
-  n_firmas:                  { label: "Quantidade de firmas",                     coluna: "n_firmas" },
-  qt_vinc_ativos:            { label: "Vínculos ativos (total)",                  coluna: "qt_vinc_ativos" },
-  renda:                     { label: "Renda",                                    coluna: "renda", inteiro: true },
-  agro_mineracao:            { label: "Vínculos: Agropecuária e Mineração",       coluna: "Agropecuária e Mineração" },
-  industria:                 { label: "Vínculos: Indústria de Transformação",     coluna: "Indústria de Transformação" },
-  construcao_utilidades:     { label: "Vínculos: Construção e Utilidades Públicas", coluna: "Construção e Utilidades Públicas" },
-  comercio:                  { label: "Vínculos: Comércio Atacadista e Varejista", coluna: "Comércio Atacadista e Varejista" },
-  logistica:                 { label: "Vínculos: Logística",                      coluna: "Logística" },
-  servicos_consumidor_lazer: { label: "Vínculos: Serviços ao Consumidor e Lazer", coluna: "Serviços ao Consumidor e Lazer" },
-  servicos_empresariais:     { label: "Vínculos: Serviços Empresariais e de Conhecimento", coluna: "Serviços Empresariais e de Conhecimento" },
-  servicos_publicos_sociais: { label: "Vínculos: Serviços Públicos e Sociais",    coluna: "Serviços Públicos e Sociais" }
+  // ---- Emprego ----
+  n_firmas:                  { grupo: "emprego", label: "Quantidade de firmas",                     coluna: "F001" },
+  qt_vinc_ativos:            { grupo: "emprego", label: "Vínculos ativos (total)",                  coluna: "T001" },
+  agro_mineracao:            { grupo: "emprego", label: "Vínculos: Agropecuária e Mineração",       coluna: "T002" },
+  industria:                 { grupo: "emprego", label: "Vínculos: Indústria de Transformação",     coluna: "T003" },
+  construcao_utilidades:     { grupo: "emprego", label: "Vínculos: Construção e Utilidades Públicas", coluna: "T004" },
+  comercio:                  { grupo: "emprego", label: "Vínculos: Comércio Atacadista e Varejista", coluna: "T005" },
+  servicos_consumidor_lazer: { grupo: "emprego", label: "Vínculos: Serviços ao Consumidor e Lazer", coluna: "T006" },
+  servicos_empresariais:     { grupo: "emprego", label: "Vínculos: Serviços Empresariais e de Conhecimento", coluna: "T007" },
+  servicos_publicos_sociais: { grupo: "emprego", label: "Vínculos: Serviços Públicos e Sociais",    coluna: "T008" },
+  logistica:                 { grupo: "emprego", label: "Vínculos: Logística",                      coluna: "T009" },
+  renda:                     { grupo: "emprego", label: "Renda",                                    coluna: "R001", inteiro: true },
+  // ---- Saúde ----
+  total_saude:               { grupo: "saude",   label: "Saúde: total",                             coluna: "total_saude" },
+  saude_alta_complex:        { grupo: "saude",   label: "Saúde: alta complexidade",                 coluna: "saude_alta_complex" },
+  saude_baixa_complex:       { grupo: "saude",   label: "Saúde: baixa complexidade",                coluna: "saude_baixa_complex" },
+  // ---- Educação ----
+  escolas:                   { grupo: "educacao", label: "Escolas (total)",                         coluna: "escolas" },
+  escolas_medio:             { grupo: "educacao", label: "Escolas de ensino médio",                 coluna: "escolas_medio" },
+  escolas_superior:          { grupo: "educacao", label: "Escolas de ensino superior",              coluna: "escolas_superior" },
+  // ---- Demografia (quantidade de pessoas) ----
+  qt_homens:                 { grupo: "demografia", label: "Homens (nº de pessoas)",                coluna: "qt_homens" },
+  qt_mulheres:               { grupo: "demografia", label: "Mulheres (nº de pessoas)",              coluna: "qt_mulheres" },
+  qt_negra:                  { grupo: "demografia", label: "População negra (nº de pessoas)",       coluna: "qt_negra" },
+  qt_branca:                 { grupo: "demografia", label: "População branca (nº de pessoas)",      coluna: "qt_branca" }
 };
 const CHAVES = Object.keys(VARIAVEIS);
 const VARIAVEL_INICIAL = "n_firmas";
@@ -414,14 +461,6 @@ function layerIdSel(res) { return `sel-h3-r${String(res).padStart(2, "0")}`; }  
 function layerId(res) { return `fill-h3-r${String(res).padStart(2, "0")}`; }
 function sourceLayerId(res) { return `h3_r${String(res).padStart(2, "0")}`; }
 
-// >>> É AQUI que o nome dos arquivos de atributo (item 3 da CONFIGURAÇÃO
-// lá em cima) é montado: hex_r03_cens.parquet, hex_r05_cens.parquet, hex_r07_cens.parquet,
-// hex_r09_cens.parquet — um arquivo por resolução, sem ano no nome (os
-// anos vêm todos juntos dentro do parquet, na coluna "ano"). Se o nome
-// desses arquivos mudar no bucket, troque só aqui. <<<
-function nomeArquivoRemoto(resolucao) { return `hex_r${String(resolucao).padStart(2, "0")}_cens.parquet`; }
-function nomeVirtualParquet(resolucao) { return `hex_r${String(resolucao).padStart(2, "0")}_cens.parquet`; }
-
 function setStatus(msg, tipo) {
   const el = document.getElementById("status");
   el.textContent = msg;
@@ -513,6 +552,7 @@ let metodoAtivo = "quantis";
 let numClassesAtivo = CLASSES_INICIAL;
 let opacidadeAtiva = 0.85;
 let estadoAtivo = "todos";
+let municipioAtivo = ""; // código IBGE do município escolhido ("" = todos); só vale com UF escolhida
 let regiaoAtiva = "todas";
 let requisicaoAtual = 0;
 let breaksPorResolucao = {}; // { 3: [min,...,max], 5: [...], 7: [...], 9: [...] } — cada resolução tem sua própria escala
@@ -522,12 +562,12 @@ let breaksPorResolucao = {}; // { 3: [min,...,max], 5: [...], 7: [...], 9: [...]
 // prefixados com AND (ou string vazia), porque a query base sempre tem
 // um WHERE year = ... fixo (ver baseOrigem())
 function condicaoSQLArea() {
-  if (estadoAtivo !== "todos") {
-    return `AND a.h3_address IN (SELECT h3_address FROM read_parquet('${UF_LOOKUP_VIRTUAL}') WHERE upper(uf) = '${estadoAtivo}')`;
-  }
+  // fragmentos "AND ..." sobre as colunas da subquery de baseOrigem(); o município já implica a UF
+  if (municipioAtivo) return `AND a.code_muni = ${Number(municipioAtivo)}`;
+  if (estadoAtivo !== "todos") return `AND upper(a.abbrev_state) = '${estadoAtivo}'`;
   if (regiaoAtiva !== "todas") {
     const lista = REGIOES[regiaoAtiva].ufs.map(uf => `'${uf}'`).join(",");
-    return `AND a.h3_address IN (SELECT h3_address FROM read_parquet('${UF_LOOKUP_VIRTUAL}') WHERE upper(uf) IN (${lista}))`;
+    return `AND upper(a.abbrev_state) IN (${lista})`;
   }
   return "";
 }
@@ -577,8 +617,8 @@ async function iniciarDuckDB() {
 //     do DuckDB-WASM em alguns navegadores) e guarda no Cache API do navegador, numa cache
 //     com a versão em VERSAO_DADOS: da 2ª visita em diante não baixa nada.
 //     Não depende do DuckDB, então começa antes dele ficar pronto.
-//  2. garantirParquetResolucao(): registra os bytes no DuckDB (espera o motor, se preciso).
-//  3. Só as resoluções perto do zoom atual são carregadas (ver resolucoesPara()).
+//  2. garantirParquet(): registra os bytes no DuckDB (espera o motor, se preciso).
+//  3. O arquivo é um só, mas só as resoluções perto do zoom atual são aplicadas ao mapa (ver resolucoesPara()).
 const NOME_CACHE = `rais-parquets-${VERSAO_DADOS}`;
 const USAR_CACHE = "caches" in window && !location.search.includes("semcache");
 if (USAR_CACHE) { // apaga caches de versões antigas
@@ -606,37 +646,25 @@ function baixarBytes(url) {
   return bytesPorUrl[url];
 }
 
-let parquetsRegistrados = {}; // { [resolucao]: Promise<nomeVirtual> }
+let parquetPronto = null; // promise — o parquet é baixado/registrado UMA vez (vale p/ todas as resoluções)
 let colunasPorArquivo = {};   // { [nomeVirtual]: Set<colunas> }
 
-function urlParquet(resolucao) { return `${DATA_BASE}/${nomeArquivoRemoto(resolucao)}`; }
-
-function garantirParquetResolucao(resolucao) {
-  if (!parquetsRegistrados[resolucao]) {
-    parquetsRegistrados[resolucao] = (async () => {
-      const nomeVirtual = nomeVirtualParquet(resolucao);
-      const [buffer] = await Promise.all([baixarBytes(urlParquet(resolucao)), duckPronto]);
-      await db.registerFileBuffer(nomeVirtual, buffer);
+function garantirParquet() {
+  if (!parquetPronto) {
+    parquetPronto = (async () => {
+      const [buffer] = await Promise.all([baixarBytes(PARQUET_URL), duckPronto]);
+      await db.registerFileBuffer(PARQUET_VIRTUAL, buffer);
       // guarda quais colunas o arquivo tem: se alguma variável de VARIAVEIS não existir
-      // nele (ex.: parquet ainda sem "renda"), vira NULL em vez de quebrar
-      const desc = await conn.query(`DESCRIBE SELECT * FROM read_parquet('${nomeVirtual}')`);
-      colunasPorArquivo[nomeVirtual] = new Set(desc.toArray().map(r => r.column_name));
-      return nomeVirtual;
-    })().catch(err => { delete parquetsRegistrados[resolucao]; throw err; });
+      // nele, vira NULL em vez de quebrar. A coluna de resolução é obrigatória.
+      const desc = await conn.query(`DESCRIBE SELECT * FROM read_parquet('${PARQUET_VIRTUAL}')`);
+      colunasPorArquivo[PARQUET_VIRTUAL] = new Set(desc.toArray().map(r => r.column_name));
+      for (const obrigatoria of ["h3_address", "year", COLUNA_RES, "abbrev_state", "code_muni", "name_muni"]) {
+        if (!colunasPorArquivo[PARQUET_VIRTUAL].has(obrigatoria)) throw new Error(`o parquet não tem a coluna "${obrigatoria}"`);
+      }
+      return PARQUET_VIRTUAL;
+    })().catch(err => { parquetPronto = null; throw err; });
   }
-  return parquetsRegistrados[resolucao];
-}
-
-let ufLookupPronto = null; // promise — garante que o lookup só é buscado uma vez
-
-function garantirUfLookup() {
-  if (!ufLookupPronto) {
-    ufLookupPronto = (async () => {
-      const [buffer] = await Promise.all([baixarBytes(UF_LOOKUP_URL), duckPronto]);
-      await db.registerFileBuffer(UF_LOOKUP_VIRTUAL, buffer);
-    })().catch(err => { ufLookupPronto = null; throw err; });
-  }
-  return ufLookupPronto;
+  return parquetPronto;
 }
 
 // LARGADA EM PARALELO: o motor DuckDB e o(s) parquet(s) da tela inicial começam a carregar
@@ -649,22 +677,22 @@ duckPronto.catch(() => {}); // o erro é mostrado por quem espera (carregarAno)
 function resolucoesPara(zoom) {
   return RESOLUCOES.filter(i => zoom >= i.minzoom - 0.5 && zoom < i.maxzoom + 0.5);
 }
-resolucoesPara(ZOOM_INICIAL).forEach(i => baixarBytes(urlParquet(i.res)).catch(() => {}));
+baixarBytes(PARQUET_URL).catch(() => {}); // o download do parquet também começa já
 
-// subquery base: lê o parquet da resolução, filtra pelo ano (coluna
+// subquery base: lê o parquet, separa a resolução pela coluna h3_res, filtra pelo ano (coluna
 // "year" no arquivo novo) e já renomeia F001/T001 para os nomes
 // internos usados no resto do app (n_firmas/qt_vinc_ativos) — assim a
 // fórmula customizada e toda a UI continuam funcionando sem mudança
 async function baseOrigem(resolucao, ano) {
-  const nomeVirtual = await garantirParquetResolucao(resolucao);
+  const nomeVirtual = await garantirParquet();
   const condicao = condicaoSQLArea();
-  if (condicao) await garantirUfLookup();
   // o filtro de ano fica no WHERE do nível externo: é ele que "abre" a
   // cláusula WHERE para o `AND ...` de condicaoSQLArea() encadear
   const origem = `
     FROM (
-      SELECT h3_address, ano AS year, ${CHAVES.map(k => colunasPorArquivo[nomeVirtual].has(VARIAVEIS[k].coluna) ? `${VARIAVEIS[k].inteiro ? `ROUND("${VARIAVEIS[k].coluna}", 0)` : `"${VARIAVEIS[k].coluna}"`} AS ${k}` : `CAST(NULL AS DOUBLE) AS ${k}`).join(", ")}
+      SELECT h3_address, year, abbrev_state, CAST(code_muni AS BIGINT) AS code_muni, ${CHAVES.map(k => colunasPorArquivo[nomeVirtual].has(VARIAVEIS[k].coluna) ? `${VARIAVEIS[k].inteiro ? `ROUND("${VARIAVEIS[k].coluna}", 0)` : `"${VARIAVEIS[k].coluna}"`} AS ${k}` : `CAST(NULL AS DOUBLE) AS ${k}`).join(", ")}
       FROM read_parquet('${nomeVirtual}')
+      WHERE CAST("${COLUNA_RES}" AS INTEGER) = ${resolucao}
     ) a
     WHERE a.year = ${ano}
     ${condicao}
@@ -685,12 +713,14 @@ async function aplicarAtributos(resolucao, ano, tokenRequisicao) {
   if (tokenRequisicao !== requisicaoAtual) return;
 
   map.removeFeatureState({ source: "hex", sourceLayer });
+  // com ~20 variáveis por hexágono, guardar tudo no feature-state ficaria pesado: ele só leva
+  // o "valor" (o que pinta o mapa); as demais variáveis ficam nesta tabela, lida no clique (popup)
+  const linhas = new Map();
   for (const row of result.toArray()) {
-    map.setFeatureState(
-      { source: "hex", sourceLayer, id: row.h3_address },
-      { ...Object.fromEntries(CHAVES.map(k => [k, num(row[k])])), valor: num(row.valor) }
-    );
+    linhas.set(row.h3_address, row);
+    map.setFeatureState({ source: "hex", sourceLayer, id: row.h3_address }, { valor: num(row.valor) });
   }
+  linhasPorRes[resolucao] = linhas;
 }
 
 async function calcularBreaks(resolucao, tokenRequisicao) {
@@ -764,6 +794,7 @@ async function recalcularClassificacao() {
 // atualizada[res] = token da última carga completa daquela resolução; se for diferente de
 // requisicaoAtual, os dados dela estão velhos (ano/variável/filtro mudou desde então)
 const atualizada = {}, emCarga = {};
+const linhasPorRes = {}; // { [resolução]: Map(h3_address → linha com todas as variáveis) }, usado pelo popup
 
 async function carregarAno(ano) {
   const token = ++requisicaoAtual;
@@ -773,7 +804,7 @@ async function carregarAno(ano) {
     // as outras resoluções ficam vazias (não aparecem mesmo) e só carregam quando o zoom chegar perto
     RESOLUCOES.filter(i => !necessarias.includes(i)).forEach(i => {
       map.removeFeatureState({ source: "hex", sourceLayer: sourceLayerId(i.res) });
-      delete breaksPorResolucao[i.res]; delete atualizada[i.res];
+      delete breaksPorResolucao[i.res]; delete atualizada[i.res]; delete linhasPorRes[i.res];
     });
     necessarias.forEach(info => { emCarga[info.res] = token; }); // evita carga duplicada pelo zoomend
     try {
@@ -1000,13 +1031,16 @@ function mostrarPopupHex(res, hexId, lngLat, html) {
   popup.on("close", () => { if (popupAtual === popup) { popupAtual = null; limparDestaque(); } });
 }
 
-// conteúdo do popup: identificação do hexágono + tabela variável/valor, com o
-// "Valor exibido" (o da variável pintada no mapa) em negrito na última linha
-function htmlPopup(hexId, state) {
-  const linhas = CHAVES.map(k => `<tr><th>${VARIAVEIS[k].label}</th><td>${formatarNumero(state[k])}</td></tr>`).join("");
+// conteúdo do popup: identificação do hexágono, o "Valor exibido" (a variável pintada no
+// mapa) em negrito no topo e, abaixo, todas as variáveis agrupadas por tema
+function htmlPopup(hexId, row, valor) {
+  const secoes = Object.entries(GRUPOS).map(([g, info]) => {
+    const linhas = CHAVES.filter(k => VARIAVEIS[k].grupo === g)
+      .map(k => `<tr><th>${VARIAVEIS[k].label}</th><td>${formatarNumero(row ? num(row[k]) : null)}</td></tr>`).join("");
+    return linhas ? `<tr class="pop-grupo"><th colspan="2">${info.label}</th></tr>${linhas}` : "";
+  }).join("");
   return `<div class="pop-topo"><b>Hexágono</b> <code>${hexId}</code><br>Ano ${anoAtivo}</div>` +
-    `<table class="pop-tab"><thead><tr><th>Variável</th><th>Valor</th></tr></thead><tbody>${linhas}` +
-    `<tr class="pop-valor"><th>Valor exibido</th><td>${formatarNumero(state.valor)}</td></tr></tbody></table>`;
+    `<table class="pop-tab"><tbody><tr class="pop-valor"><th>Valor exibido</th><td>${formatarNumero(valor)}</td></tr>${secoes}</tbody></table>`;
 }
 
 let eventosHexRegistrados = false;
@@ -1041,7 +1075,7 @@ function adicionarCamadasHex() {
       const f = e.features[0];
       const state = map.getFeatureState({ source: "hex", sourceLayer: sourceLayerId(info.res), id: f.id });
       const hexId = f.properties.h3_address ?? f.id;
-      mostrarPopupHex(info.res, hexId, e.lngLat, htmlPopup(hexId, state));
+      mostrarPopupHex(info.res, hexId, e.lngLat, htmlPopup(hexId, linhasPorRes[info.res]?.get(hexId), state.valor));
     });
 
     map.on("mouseenter", id, () => { map.getCanvas().style.cursor = "pointer"; });
@@ -1204,17 +1238,54 @@ selectAno.addEventListener("change", () => {
   carregarAno(anoAtivo);
 });
 
+// temas (botões com ícone) → lista de variáveis do tema escolhido
 const selectVariavel = document.getElementById("variavel-select");
-Object.keys(VARIAVEIS).forEach(coluna => {
-  const opt = document.createElement("option");
-  opt.value = coluna; opt.textContent = VARIAVEIS[coluna].label;
-  if (coluna === VARIAVEL_INICIAL) opt.selected = true;
-  selectVariavel.appendChild(opt);
-});
-selectVariavel.addEventListener("change", () => {
-  variavelAtiva = selectVariavel.value;
-  expressaoAtiva = variavelAtiva;
+const caixaGrupos = document.getElementById("grupo-opcoes");
+let grupoAtivo = VARIAVEIS[VARIAVEL_INICIAL].grupo;
+
+function preencherVariaveis() {
+  selectVariavel.innerHTML = "";
+  CHAVES.filter(k => VARIAVEIS[k].grupo === grupoAtivo).forEach(k => {
+    const opt = document.createElement("option");
+    opt.value = k; opt.textContent = VARIAVEIS[k].label;
+    if (k === variavelAtiva) opt.selected = true;
+    selectVariavel.appendChild(opt);
+  });
+}
+function marcarGrupo() {
+  caixaGrupos.querySelectorAll("button").forEach(b => b.setAttribute("aria-checked", String(b.dataset.grupo === grupoAtivo)));
+}
+function escolherVariavel(chave) {
+  variavelAtiva = chave;
+  expressaoAtiva = chave;
   carregarAno(anoAtivo);
+}
+Object.entries(GRUPOS).forEach(([g, info]) => {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "grupo-card"; b.dataset.grupo = g;
+  b.setAttribute("role", "radio");
+  b.innerHTML = `${info.icone}<span>${info.label}</span>`;
+  b.addEventListener("click", () => {
+    if (g === grupoAtivo) return;
+    grupoAtivo = g;
+    marcarGrupo();
+    selectVariavel.innerHTML = "";
+    variavelAtiva = null; preencherVariaveis(); // sem variável marcada: cai na primeira do tema
+    escolherVariavel(selectVariavel.value);
+  });
+  caixaGrupos.appendChild(b);
+});
+marcarGrupo();
+preencherVariaveis();
+selectVariavel.addEventListener("change", () => escolherVariavel(selectVariavel.value));
+
+// engrenagem: abre/fecha as configurações do mapa (classificação, classes, paleta, opacidade)
+const botaoConfig = document.getElementById("config-btn");
+const caixaConfig = document.getElementById("config-mapa");
+botaoConfig.addEventListener("click", () => {
+  const abrir = caixaConfig.hidden;
+  caixaConfig.hidden = !abrir;
+  botaoConfig.setAttribute("aria-expanded", String(abrir));
 });
 
 const selectMetodo = document.getElementById("metodo-select");
@@ -1320,14 +1391,13 @@ selectEstado.addEventListener("change", () => {
   aplicarFiltroArea();
 });
 
-// ---- Município: só habilita depois de escolher a UF; a lista vem da API de
-// localidades do IBGE (pública, com CORS) e a geometria da API de malhas.
-// Escolher um município enquadra o mapa nele e desenha seu limite. Os
-// hexágonos não trazem o município como atributo, então ele NÃO filtra os dados.
-const IBGE_LOCALIDADES = "https://servicodados.ibge.gov.br/api/v1/localidades/estados";
+// ---- Município: só habilita depois de escolher a UF. A lista vem do próprio parquet
+// (colunas code_muni/name_muni) e escolher um município FILTRA os hexágonos (coluna code_muni).
+// Além disso o mapa enquadra o município e desenha seu limite, usando a API de malhas do
+// IBGE (pública, com CORS); se ela falhar, o filtro continua valendo, só sem zoom e sem limite.
 const IBGE_MALHA = "https://servicodados.ibge.gov.br/api/v3/malhas/municipios";
 const selectMunicipio = document.getElementById("municipio-select");
-const cacheMunicipios = {}; // uf → [{id, nome}]
+const cacheMunicipios = {}; // uf → [{id, nome}], lido do parquet
 let municipioGeo = null;    // GeoJSON do município escolhido (redesenhado a cada troca de fundo)
 let tokenMunicipio = 0;     // descarta respostas atrasadas de uma UF/município anterior
 
@@ -1360,6 +1430,7 @@ function limitesDe(geo) {
 
 async function atualizarMunicipios() {
   const meu = ++tokenMunicipio;
+  municipioAtivo = ""; // trocar a UF/região sempre volta para "todos os municípios"
   municipioGeo = null; desenharMunicipio();
   if (estadoAtivo === "todos") {
     opcaoVazia("Selecione uma UF primeiro");
@@ -1370,9 +1441,13 @@ async function atualizarMunicipios() {
   selectMunicipio.disabled = true;
   try {
     if (!cacheMunicipios[estadoAtivo]) {
-      const r = await fetch(`${IBGE_LOCALIDADES}/${estadoAtivo}/municipios?orderBy=nome`);
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      cacheMunicipios[estadoAtivo] = (await r.json()).map(m => ({ id: m.id, nome: m.nome }));
+      await garantirParquet();
+      const r = await conn.query(`
+        SELECT DISTINCT CAST(code_muni AS BIGINT) AS id, name_muni AS nome
+        FROM read_parquet('${PARQUET_VIRTUAL}')
+        WHERE upper(abbrev_state) = '${estadoAtivo}' AND code_muni IS NOT NULL`);
+      cacheMunicipios[estadoAtivo] = r.toArray().map(m => ({ id: String(m.id), nome: m.nome }))
+        .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
     }
     if (meu !== tokenMunicipio) return;
     opcaoVazia(`Todos os municípios de ${estadoAtivo}`);
@@ -1391,10 +1466,12 @@ async function atualizarMunicipios() {
 
 selectMunicipio.addEventListener("change", async () => {
   const meu = ++tokenMunicipio;
+  municipioAtivo = selectMunicipio.value;
   municipioGeo = null; desenharMunicipio();
-  if (!selectMunicipio.value) return; // "Todos os municípios": só remove o limite
+  if (!municipioAtivo) { aplicarFiltroArea(); return; } // "Todos os municípios": volta para a UF inteira
+  const carga = carregarAno(anoAtivo); // o filtro por município já vale na consulta SQL
   try {
-    const r = await fetch(`${IBGE_MALHA}/${selectMunicipio.value}?formato=application/vnd.geo+json&qualidade=minima`);
+    const r = await fetch(`${IBGE_MALHA}/${municipioAtivo}?formato=application/vnd.geo+json&qualidade=minima`);
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const geo = await r.json();
     if (meu !== tokenMunicipio) return;
@@ -1403,7 +1480,8 @@ selectMunicipio.addEventListener("change", async () => {
     map.fitBounds(limitesDe(geo), { padding: 40, duration: 800 });
   } catch (err) {
     if (meu !== tokenMunicipio) return;
-    setStatus(`Não foi possível carregar o limite do município (${err.message}).`, "erro");
+    await carga;
+    setStatus(`Município filtrado, mas o limite não pôde ser carregado (${err.message}).`, "erro");
   }
 });
 
