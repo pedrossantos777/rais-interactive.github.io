@@ -69,7 +69,8 @@
   #controls label.opcao-check input { width: 16px; height: 16px; margin: 0; }
 
   /* temas (grupos de variáveis): 4 botões com ícone */
-  .grupos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  #controls [hidden] { display: none !important; }
+  .grupos { display: grid; grid-template-columns: repeat(auto-fit, minmax(54px, 1fr)); gap: 6px; }
   #controls .grupos button.grupo-card {
     margin: 0; padding: 8px 2px 6px; background: #fff; color: #444; font-size: 11px; font-weight: 600;
     border: 2px solid #d5d5d5; border-radius: 6px; display: flex; flex-direction: column; align-items: center; gap: 3px;
@@ -250,6 +251,7 @@
 
   <label for="municipio-select">Município</label>
   <select id="municipio-select" disabled></select>
+  <div class="hint" id="municipio-info"></div>
 
   <label for="export-resolucao">Exportar CSV — resolução</label>
   <select id="export-resolucao"></select>
@@ -268,7 +270,7 @@
 <script type="module">
 import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
 
-console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v50", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
+console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v51", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
 
 // ==================================================================
 // CONFIGURAÇÃO
@@ -281,20 +283,24 @@ console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v50", "background: #21908d
 //   1) geometria_cens.pmtiles      → forma dos hexágonos (1 arquivo só,
 //      todas as resoluções e UFs; nunca muda por ano). URL: PMTILES_URL.
 //      PRECISA ter as camadas h3_r03, h3_r05, h3_r07 e h3_r09.
-//   2) df_uni_cens_variaveis_test.parquet → UM arquivo com TODAS as resoluções e anos.
+//   2) rais_h3_censurada_pop_res_3_5_7_9.parquet → UM arquivo com TODAS as resoluções e anos.
 //      Colunas: h3_address, h3_res (3/5/7/9 — é por ela que o HTML separa as
-//      resoluções), year, abbrev_state (UF), code_muni e name_muni (município) e as
-//      colunas de valor (ver VARIAVEIS). URL: PARQUET_URL. O filtro de resolução, ano,
-//      Região/UF e município é feito em SQL — ver baseOrigem() e condicaoSQLArea().
+//      resoluções), ano, abbrev_state (UF), code_muni e name_muni (município),
+//      code_pop_unit e name_pop_unit (unidade populacional) e as colunas de valor
+//      (ver VARIAVEIS). URL: PARQUET_URL. O filtro de resolução, ano, Região/UF e
+//      município (+ unidade populacional) é feito em SQL — ver baseOrigem() e condicaoSQLArea().
+//      Variáveis de VARIAVEIS que não existirem no parquet somem do menu sozinhas.
 const BASE_URL = "https://s3-publico.ipea.gov.br/h3br"; // raiz; os 2 arquivos ficam na subpasta rais_setores/
 const PMTILES_URL = `${BASE_URL}/rais_setores/geometria_cens.pmtiles`; // arquivo (1)
 const DATA_BASE = `${BASE_URL}/rais_setores`; // pasta do parquet de atributos (ajuste aqui se o caminho mudar)
-const PARQUET_URL = `${DATA_BASE}/df_uni_cens_variaveis_test.parquet`; // arquivo (2) — nome remoto
-const PARQUET_VIRTUAL = "df_uni_cens_variaveis_test.parquet"; // nome com que fica registrado dentro do DuckDB
+const PARQUET_URL = `${DATA_BASE}/rais_h3_censurada_pop_res_3_5_7_9.parquet`; // arquivo (2) — nome remoto
+const PARQUET_VIRTUAL = "rais_h3_censurada_pop_res_3_5_7_9.parquet"; // nome com que fica registrado dentro do DuckDB
 const COLUNA_RES = "h3_res"; // coluna do parquet com a resolução H3 de cada linha (3, 5, 7 ou 9)
+const COLUNA_ANO = "ano";    // coluna do parquet com o ano
+const COLUNA_POP = "code_pop_unit"; // código da unidade populacional (name_pop_unit traz o nome)
 
 // anos disponíveis no seletor "Ano" — PRECISA bater com os anos que
-// realmente existem dentro da coluna "year" do parquet de atributos
+// realmente existem dentro da coluna "ano" do parquet de atributos
 // (arquivo 2 acima). Isso aqui só alimenta o <select>; quem filtra de
 // fato é o WHERE year = ... montado em baseOrigem(). Se o arquivo
 // ganhar mais anos, adicione aqui também.
@@ -304,7 +310,7 @@ const ANO_INICIAL = 2023;
 // Os parquets baixados ficam guardados no navegador (Cache API) e só são baixados de novo
 // quando este valor muda. >>> TROQUE-O SEMPRE QUE SUBSTITUIR OS PARQUETS NO SERVIDOR <<<
 // (senão quem já visitou continua vendo os dados antigos). Dica: ?semcache na URL ignora o cache.
-const VERSAO_DADOS = "2026-12-15";
+const VERSAO_DADOS = "2026-12-16";
 const ZOOM_INICIAL = 4;
 
 // Faixa de zoom de cada resolução. minzoom é INCLUSIVO e maxzoom EXCLUSIVO, então o
@@ -350,6 +356,15 @@ const VARIAVEIS = {
   // ---- Emprego ----
   n_firmas:                  { grupo: "emprego", label: "Quantidade de firmas",                     coluna: "F001" },
   qt_vinc_ativos:            { grupo: "emprego", label: "Vínculos ativos (total)",                  coluna: "T001" },
+  // F002–F009: firmas por setor (mesma ordem de setores de T002–T009; confira no dicionário do parquet)
+  firmas_agro_mineracao:            { grupo: "emprego", label: "Firmas: Agropecuária e Mineração",       coluna: "F002" },
+  firmas_industria:                 { grupo: "emprego", label: "Firmas: Indústria de Transformação",     coluna: "F003" },
+  firmas_construcao_utilidades:     { grupo: "emprego", label: "Firmas: Construção e Utilidades Públicas", coluna: "F004" },
+  firmas_comercio:                  { grupo: "emprego", label: "Firmas: Comércio Atacadista e Varejista", coluna: "F005" },
+  firmas_servicos_consumidor_lazer: { grupo: "emprego", label: "Firmas: Serviços ao Consumidor e Lazer", coluna: "F006" },
+  firmas_servicos_empresariais:     { grupo: "emprego", label: "Firmas: Serviços Empresariais e de Conhecimento", coluna: "F007" },
+  firmas_servicos_publicos_sociais: { grupo: "emprego", label: "Firmas: Serviços Públicos e Sociais",    coluna: "F008" },
+  firmas_logistica:                 { grupo: "emprego", label: "Firmas: Logística",                      coluna: "F009" },
   agro_mineracao:            { grupo: "emprego", label: "Vínculos: Agropecuária e Mineração",       coluna: "T002" },
   industria:                 { grupo: "emprego", label: "Vínculos: Indústria de Transformação",     coluna: "T003" },
   construcao_utilidades:     { grupo: "emprego", label: "Vínculos: Construção e Utilidades Públicas", coluna: "T004" },
@@ -557,6 +572,7 @@ let numClassesAtivo = CLASSES_INICIAL;
 let opacidadeAtiva = 0.85;
 let estadoAtivo = "todos";
 let municipioAtivo = ""; // código IBGE do município escolhido ("" = todos); só vale com UF escolhida
+let municipioSel = null; // {id, nome, pop, popNome} do município escolhido (pop = código da unidade populacional)
 let regiaoAtiva = "todas";
 let requisicaoAtual = 0;
 let breaksPorResolucao = {}; // { 3: [min,...,max], 5: [...], 7: [...], 9: [...] } — cada resolução tem sua própria escala
@@ -567,7 +583,11 @@ let breaksPorResolucao = {}; // { 3: [min,...,max], 5: [...], 7: [...], 9: [...]
 // um WHERE year = ... fixo (ver baseOrigem())
 function condicaoSQLArea() {
   // fragmentos "AND ..." sobre as colunas da subquery de baseOrigem(); o município já implica a UF
-  if (municipioAtivo) return `AND a.code_muni = ${Number(municipioAtivo)}`;
+  if (municipioSel) { // o município escolhido leva junto os da mesma unidade populacional (se tiver uma)
+    return municipioSel.pop != null
+      ? `AND a.code_pop_unit = '${String(municipioSel.pop).replace(/'/g, "''")}'`
+      : `AND a.code_muni = ${Number(municipioSel.id)}`;
+  }
   if (estadoAtivo !== "todos") return `AND upper(a.abbrev_state) = '${estadoAtivo}'`;
   if (regiaoAtiva !== "todas") {
     const lista = REGIOES[regiaoAtiva].ufs.map(uf => `'${uf}'`).join(",");
@@ -679,7 +699,7 @@ function garantirParquet() {
       // nele, vira NULL em vez de quebrar. A coluna de resolução é obrigatória.
       const desc = await conn.query(`DESCRIBE SELECT * FROM read_parquet('${PARQUET_VIRTUAL}')`);
       colunasPorArquivo[PARQUET_VIRTUAL] = new Set(desc.toArray().map(r => r.column_name));
-      for (const obrigatoria of ["h3_address", "year", COLUNA_RES, "abbrev_state", "code_muni", "name_muni"]) {
+      for (const obrigatoria of ["h3_address", COLUNA_ANO, COLUNA_RES, "abbrev_state", "code_muni", "name_muni"]) {
         if (!colunasPorArquivo[PARQUET_VIRTUAL].has(obrigatoria)) throw new Error(`o parquet não tem a coluna "${obrigatoria}"`);
       }
       return PARQUET_VIRTUAL;
@@ -706,7 +726,8 @@ if (!LEITURA_PARCIAL) baixarBytes(PARQUET_URL).catch(() => {}); // o download do
 // fórmula customizada e toda a UI continuam funcionando sem mudança
 // colunas lidas do parquet: só as do tema ativo (é só o que o popup mostra) — consultas
 // bem menores, em memória e em dados lidos. O CSV passa CHAVES para levar todas.
-const chavesDoTema = () => CHAVES.filter(k => VARIAVEIS[k].grupo === grupoAtivo);
+const colunaExiste = k => colunasPorArquivo[PARQUET_VIRTUAL]?.has(VARIAVEIS[k].coluna) ?? true; // true enquanto o parquet não foi lido
+const chavesDoTema = () => CHAVES.filter(k => VARIAVEIS[k].grupo === grupoAtivo && colunaExiste(k));
 
 async function baseOrigem(resolucao, ano, chaves = chavesDoTema()) {
   const nomeVirtual = await garantirParquet();
@@ -715,7 +736,7 @@ async function baseOrigem(resolucao, ano, chaves = chavesDoTema()) {
   // cláusula WHERE para o `AND ...` de condicaoSQLArea() encadear
   const origem = `
     FROM (
-      SELECT h3_address, year, abbrev_state, CAST(code_muni AS BIGINT) AS code_muni, ${chaves.map(k => colunasPorArquivo[nomeVirtual].has(VARIAVEIS[k].coluna) ? `${VARIAVEIS[k].inteiro ? `ROUND("${VARIAVEIS[k].coluna}", 0)` : `"${VARIAVEIS[k].coluna}"`} AS ${k}` : `CAST(NULL AS DOUBLE) AS ${k}`).join(", ")}
+      SELECT h3_address, "${COLUNA_ANO}" AS year, abbrev_state, CAST(code_muni AS BIGINT) AS code_muni, ${colunasPorArquivo[nomeVirtual].has(COLUNA_POP) ? `CAST("${COLUNA_POP}" AS VARCHAR)` : "CAST(NULL AS VARCHAR)"} AS code_pop_unit, ${chaves.map(k => colunasPorArquivo[nomeVirtual].has(VARIAVEIS[k].coluna) ? `${VARIAVEIS[k].inteiro ? `ROUND("${VARIAVEIS[k].coluna}", 0)` : `"${VARIAVEIS[k].coluna}"`} AS ${k}` : `CAST(NULL AS DOUBLE) AS ${k}`).join(", ")}
       FROM read_parquet('${nomeVirtual}')
       WHERE CAST("${COLUNA_RES}" AS INTEGER) = ${resolucao}
     ) a
@@ -825,6 +846,8 @@ async function carregarAno(ano) {
   const token = ++requisicaoAtual;
   setStatus(`Carregando dados de ${ano}…`, "loading");
   try {
+    await garantirParquet();
+    ajustarMenuAoParquet();
     const necessarias = resolucoesPara(map.getZoom());
     // as outras resoluções ficam vazias (não aparecem mesmo) e só carregam quando o zoom chegar perto
     RESOLUCOES.filter(i => !necessarias.includes(i)).forEach(i => {
@@ -1270,7 +1293,7 @@ let grupoAtivo = VARIAVEIS[VARIAVEL_INICIAL].grupo;
 
 function preencherVariaveis() {
   selectVariavel.innerHTML = "";
-  CHAVES.filter(k => VARIAVEIS[k].grupo === grupoAtivo).forEach(k => {
+  chavesDoTema().forEach(k => {
     const opt = document.createElement("option");
     opt.value = k; opt.textContent = VARIAVEIS[k].label;
     if (k === variavelAtiva) opt.selected = true;
@@ -1279,6 +1302,22 @@ function preencherVariaveis() {
 }
 function marcarGrupo() {
   caixaGrupos.querySelectorAll("button").forEach(b => b.setAttribute("aria-checked", String(b.dataset.grupo === grupoAtivo)));
+}
+// depois de ler o parquet: esconde variáveis e temas que não têm coluna nele
+let menuAjustado = false;
+function ajustarMenuAoParquet() {
+  if (menuAjustado) return;
+  menuAjustado = true;
+  const tem = g => CHAVES.some(k => VARIAVEIS[k].grupo === g && colunaExiste(k));
+  const visiveis = Object.keys(GRUPOS).filter(tem);
+  caixaGrupos.querySelectorAll("button").forEach(b => { b.hidden = !tem(b.dataset.grupo); });
+  document.getElementById("grupo-label").hidden = caixaGrupos.hidden = visiveis.length < 2; // um tema só: não precisa do seletor
+  if (!tem(grupoAtivo)) grupoAtivo = visiveis[0];
+  if (!colunaExiste(variavelAtiva)) variavelAtiva = null;
+  marcarGrupo();
+  preencherVariaveis();
+  variavelAtiva = selectVariavel.value;
+  expressaoAtiva = variavelAtiva;
 }
 function escolherVariavel(chave) {
   variavelAtiva = chave;
@@ -1423,12 +1462,14 @@ selectEstado.addEventListener("change", () => {
 });
 
 // ---- Município: só habilita depois de escolher a UF. A lista vem do próprio parquet
-// (colunas code_muni/name_muni) e escolher um município FILTRA os hexágonos (coluna code_muni).
-// Além disso o mapa enquadra o município e desenha seu limite, usando a API de malhas do
-// IBGE (pública, com CORS); se ela falhar, o filtro continua valendo, só sem zoom e sem limite.
+// (code_muni/name_muni). Escolher um município FILTRA os hexágonos desse município E dos
+// demais da mesma UNIDADE POPULACIONAL (code_pop_unit), mesmo que fiquem em outra UF; sem
+// unidade populacional, só o próprio município. O mapa enquadra o conjunto e desenha os
+// limites (o do município escolhido mais grosso) com a API de malhas do IBGE (pública, com
+// CORS); se ela falhar, o filtro continua valendo, só sem zoom e sem limites.
 const IBGE_MALHA = "https://servicodados.ibge.gov.br/api/v3/malhas/municipios";
 const selectMunicipio = document.getElementById("municipio-select");
-const cacheMunicipios = {}; // uf → [{id, nome}], lido do parquet
+const cacheMunicipios = {}; // uf → [{id, nome, pop, popNome}], lido do parquet
 let municipioGeo = null;    // GeoJSON do município escolhido (redesenhado a cada troca de fundo)
 let tokenMunicipio = 0;     // descarta respostas atrasadas de uma UF/município anterior
 
@@ -1448,7 +1489,7 @@ function desenharMunicipio() {
   map.addSource("municipio", { type: "geojson", data: municipioGeo });
   map.addLayer({
     id: "municipio-linha", type: "line", source: "municipio",
-    paint: { "line-color": "#111111", "line-width": 2, "line-dasharray": [3, 2] }
+    paint: { "line-color": "#111111", "line-width": ["case", ["boolean", ["get", "principal"], false], 3, 1.5], "line-dasharray": [3, 2] }
   });
 }
 
@@ -1461,8 +1502,8 @@ function limitesDe(geo) {
 
 async function atualizarMunicipios() {
   const meu = ++tokenMunicipio;
-  municipioAtivo = ""; // trocar a UF/região sempre volta para "todos os municípios"
-  municipioGeo = null; desenharMunicipio();
+  municipioAtivo = ""; municipioSel = null; // trocar a UF/região sempre volta para "todos os municípios"
+  municipioGeo = null; desenharMunicipio(); infoMunicipio("");
   if (estadoAtivo === "todos") {
     opcaoVazia("Selecione uma UF primeiro");
     selectMunicipio.disabled = true;
@@ -1473,11 +1514,17 @@ async function atualizarMunicipios() {
   try {
     if (!cacheMunicipios[estadoAtivo]) {
       await garantirParquet();
+      const temPop = colunasPorArquivo[PARQUET_VIRTUAL].has(COLUNA_POP);
       const r = await conn.query(`
-        SELECT DISTINCT CAST(code_muni AS BIGINT) AS id, name_muni AS nome
+        SELECT DISTINCT CAST(code_muni AS BIGINT) AS id, name_muni AS nome,
+          ${temPop ? `CAST("${COLUNA_POP}" AS VARCHAR)` : "CAST(NULL AS VARCHAR)"} AS pop,
+          ${colunasPorArquivo[PARQUET_VIRTUAL].has("name_pop_unit") ? "name_pop_unit" : "CAST(NULL AS VARCHAR)"} AS pop_nome
         FROM read_parquet('${PARQUET_VIRTUAL}')
         WHERE upper(abbrev_state) = '${estadoAtivo}' AND code_muni IS NOT NULL`);
-      cacheMunicipios[estadoAtivo] = r.toArray().map(m => ({ id: String(m.id), nome: m.nome }))
+      const vistos = new Set();
+      cacheMunicipios[estadoAtivo] = r.toArray()
+        .map(m => ({ id: String(m.id), nome: m.nome, pop: m.pop ?? null, popNome: m.pop_nome ?? null }))
+        .filter(m => !vistos.has(m.id) && vistos.add(m.id))
         .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
     }
     if (meu !== tokenMunicipio) return;
@@ -1495,24 +1542,53 @@ async function atualizarMunicipios() {
   }
 }
 
+const infoMunicipioEl = document.getElementById("municipio-info");
+function infoMunicipio(texto) { infoMunicipioEl.textContent = texto; }
+
+// municípios da mesma unidade populacional do escolhido (inclui ele; pode haver de outras UFs)
+async function membrosDaUnidade(m) {
+  if (m.pop == null) return [{ id: m.id, nome: m.nome, uf: estadoAtivo }];
+  const r = await conn.query(`
+    SELECT DISTINCT CAST(code_muni AS BIGINT) AS id, name_muni AS nome, abbrev_state AS uf
+    FROM read_parquet('${PARQUET_VIRTUAL}')
+    WHERE CAST("${COLUNA_POP}" AS VARCHAR) = '${String(m.pop).replace(/'/g, "''")}' AND code_muni IS NOT NULL`);
+  return r.toArray().map(x => ({ id: String(x.id), nome: x.nome, uf: x.uf }))
+    .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+}
+
+async function malhaDoMunicipio(id, principal) {
+  const r = await fetch(`${IBGE_MALHA}/${id}?formato=application/vnd.geo+json&qualidade=minima`);
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const geo = await r.json();
+  return (geo.features || [geo]).map(f => ({ type: "Feature", geometry: f.geometry || f, properties: { codigo: id, principal } }));
+}
+
 selectMunicipio.addEventListener("change", async () => {
   const meu = ++tokenMunicipio;
   municipioAtivo = selectMunicipio.value;
-  municipioGeo = null; desenharMunicipio();
-  if (!municipioAtivo) { aplicarFiltroArea(); return; } // "Todos os municípios": volta para a UF inteira
-  const carga = carregarAno(anoAtivo); // o filtro por município já vale na consulta SQL
+  municipioSel = municipioAtivo ? cacheMunicipios[estadoAtivo].find(m => m.id === municipioAtivo) || null : null;
+  municipioGeo = null; desenharMunicipio(); infoMunicipio("");
+  if (!municipioSel) { aplicarFiltroArea(); return; } // "Todos os municípios": volta para a UF inteira
+  const carga = carregarAno(anoAtivo); // o filtro (município + unidade populacional) já vale na consulta SQL
   try {
-    const r = await fetch(`${IBGE_MALHA}/${municipioAtivo}?formato=application/vnd.geo+json&qualidade=minima`);
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    const geo = await r.json();
+    const membros = await membrosDaUnidade(municipioSel);
     if (meu !== tokenMunicipio) return;
-    municipioGeo = geo;
+    const outros = membros.filter(m => m.id !== municipioSel.id);
+    infoMunicipio(municipioSel.pop == null
+      ? "Este município não pertence a nenhuma unidade populacional: só ele é mostrado."
+      : `Unidade populacional ${municipioSel.popNome || municipioSel.pop}: ${membros.length} municípios` +
+        (outros.length ? ` (além dele: ${outros.slice(0, 8).map(m => m.nome).join(", ")}${outros.length > 8 ? ` e mais ${outros.length - 8}` : ""}).` : "."));
+    const resultados = await Promise.allSettled(membros.map(m => malhaDoMunicipio(m.id, m.id === municipioSel.id)));
+    if (meu !== tokenMunicipio) return;
+    const features = resultados.flatMap(r => r.status === "fulfilled" ? r.value : []);
+    if (!features.length) throw new Error(resultados.find(r => r.status === "rejected")?.reason?.message || "sem geometria");
+    municipioGeo = { type: "FeatureCollection", features };
     desenharMunicipio();
-    map.fitBounds(limitesDe(geo), { padding: 40, duration: 800 });
+    map.fitBounds(limitesDe(municipioGeo), { padding: 40, duration: 800 });
   } catch (err) {
     if (meu !== tokenMunicipio) return;
     await carga;
-    setStatus(`Município filtrado, mas o limite não pôde ser carregado (${err.message}).`, "erro");
+    setStatus(`Filtro aplicado, mas os limites não puderam ser carregados (${err.message}).`, "erro");
   }
 });
 
