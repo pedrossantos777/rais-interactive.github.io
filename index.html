@@ -270,7 +270,7 @@
 <script type="module">
 import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
 
-console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v51", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
+console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v52", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
 
 // ==================================================================
 // CONFIGURAÇÃO
@@ -289,7 +289,7 @@ console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v51", "background: #21908d
 //      code_pop_unit e name_pop_unit (unidade populacional) e as colunas de valor
 //      (ver VARIAVEIS). URL: PARQUET_URL. O filtro de resolução, ano, Região/UF e
 //      município (+ unidade populacional) é feito em SQL — ver baseOrigem() e condicaoSQLArea().
-//      Variáveis de VARIAVEIS que não existirem no parquet somem do menu sozinhas.
+//      Variáveis de VARIAVEIS cuja coluna não existir no parquet continuam no menu, mas vazias.
 const BASE_URL = "https://s3-publico.ipea.gov.br/h3br"; // raiz; os 2 arquivos ficam na subpasta rais_setores/
 const PMTILES_URL = `${BASE_URL}/rais_setores/geometria_cens.pmtiles`; // arquivo (1)
 const DATA_BASE = `${BASE_URL}/rais_setores`; // pasta do parquet de atributos (ajuste aqui se o caminho mudar)
@@ -726,8 +726,9 @@ if (!LEITURA_PARCIAL) baixarBytes(PARQUET_URL).catch(() => {}); // o download do
 // fórmula customizada e toda a UI continuam funcionando sem mudança
 // colunas lidas do parquet: só as do tema ativo (é só o que o popup mostra) — consultas
 // bem menores, em memória e em dados lidos. O CSV passa CHAVES para levar todas.
-const colunaExiste = k => colunasPorArquivo[PARQUET_VIRTUAL]?.has(VARIAVEIS[k].coluna) ?? true; // true enquanto o parquet não foi lido
-const chavesDoTema = () => CHAVES.filter(k => VARIAVEIS[k].grupo === grupoAtivo && colunaExiste(k));
+// todos os temas e variáveis ficam no menu, mesmo que o parquet não tenha a coluna (aí a consulta
+// devolve vazio — ver baseOrigem — e a legenda avisa "Sem dados desta variável")
+const chavesDoTema = () => CHAVES.filter(k => VARIAVEIS[k].grupo === grupoAtivo);
 
 async function baseOrigem(resolucao, ano, chaves = chavesDoTema()) {
   const nomeVirtual = await garantirParquet();
@@ -847,7 +848,6 @@ async function carregarAno(ano) {
   setStatus(`Carregando dados de ${ano}…`, "loading");
   try {
     await garantirParquet();
-    ajustarMenuAoParquet();
     const necessarias = resolucoesPara(map.getZoom());
     // as outras resoluções ficam vazias (não aparecem mesmo) e só carregam quando o zoom chegar perto
     RESOLUCOES.filter(i => !necessarias.includes(i)).forEach(i => {
@@ -1302,22 +1302,6 @@ function preencherVariaveis() {
 }
 function marcarGrupo() {
   caixaGrupos.querySelectorAll("button").forEach(b => b.setAttribute("aria-checked", String(b.dataset.grupo === grupoAtivo)));
-}
-// depois de ler o parquet: esconde variáveis e temas que não têm coluna nele
-let menuAjustado = false;
-function ajustarMenuAoParquet() {
-  if (menuAjustado) return;
-  menuAjustado = true;
-  const tem = g => CHAVES.some(k => VARIAVEIS[k].grupo === g && colunaExiste(k));
-  const visiveis = Object.keys(GRUPOS).filter(tem);
-  caixaGrupos.querySelectorAll("button").forEach(b => { b.hidden = !tem(b.dataset.grupo); });
-  document.getElementById("grupo-label").hidden = caixaGrupos.hidden = visiveis.length < 2; // um tema só: não precisa do seletor
-  if (!tem(grupoAtivo)) grupoAtivo = visiveis[0];
-  if (!colunaExiste(variavelAtiva)) variavelAtiva = null;
-  marcarGrupo();
-  preencherVariaveis();
-  variavelAtiva = selectVariavel.value;
-  expressaoAtiva = variavelAtiva;
 }
 function escolherVariavel(chave) {
   variavelAtiva = chave;
