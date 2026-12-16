@@ -268,7 +268,7 @@
 <script type="module">
 import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
 
-console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v49", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
+console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v50", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
 
 // ==================================================================
 // CONFIGURAÇÃO
@@ -643,8 +643,9 @@ function baixarBytes(url) {
       }
       const resp = await fetch(url, { cache: "no-store" });
       if (!resp.ok) throw new Error(`HTTP ${resp.status} ao buscar ${url}`);
-      if (cache) { try { await cache.put(url, resp.clone()); } catch { /* sem espaço: ignora */ } }
-      return new Uint8Array(await resp.arrayBuffer());
+      const buffer = await resp.arrayBuffer(); // lido uma só vez (sem resp.clone(), que dobrava o uso de memória)
+      if (cache) { try { await cache.put(url, new Response(buffer)); } catch { /* sem espaço: ignora */ } }
+      return new Uint8Array(buffer);
     })().catch(err => { delete bytesPorUrl[url]; throw err; }); // falha não fica memorizada: dá para tentar de novo
   }
   return bytesPorUrl[url];
@@ -653,11 +654,27 @@ function baixarBytes(url) {
 let parquetPronto = null; // promise — o parquet é baixado/registrado UMA vez (vale p/ todas as resoluções)
 let colunasPorArquivo = {};   // { [nomeVirtual]: Set<colunas> }
 
+// Celular/pouca memória: em vez de baixar o parquet inteiro para a memória do navegador
+// (100+ MB, que costuma derrubar a aba), o DuckDB lê só os trechos que precisa por HTTP Range.
+// Exige que o servidor aceite Range; se não aceitar, volta sozinho ao download completo.
+const LEITURA_PARCIAL = matchMedia("(max-width: 700px)").matches || (navigator.deviceMemory && navigator.deviceMemory <= 4);
+
 function garantirParquet() {
   if (!parquetPronto) {
     parquetPronto = (async () => {
-      const [buffer] = await Promise.all([baixarBytes(PARQUET_URL), duckPronto]);
-      await db.registerFileBuffer(PARQUET_VIRTUAL, buffer);
+      await duckPronto;
+      let parcial = false;
+      if (LEITURA_PARCIAL) {
+        try {
+          await db.registerFileURL(PARQUET_VIRTUAL, PARQUET_URL, duckdb.DuckDBDataProtocol.HTTP, false);
+          await conn.query(`SELECT 1 FROM read_parquet('${PARQUET_VIRTUAL}') LIMIT 1`); // testa a leitura parcial
+          parcial = true;
+        } catch (err) {
+          console.warn("Leitura parcial (HTTP Range) indisponível, baixando o arquivo inteiro:", err);
+          try { await db.dropFile(PARQUET_VIRTUAL); } catch { /* nada registrado */ }
+        }
+      }
+      if (!parcial) await db.registerFileBuffer(PARQUET_VIRTUAL, await baixarBytes(PARQUET_URL));
       // guarda quais colunas o arquivo tem: se alguma variável de VARIAVEIS não existir
       // nele, vira NULL em vez de quebrar. A coluna de resolução é obrigatória.
       const desc = await conn.query(`DESCRIBE SELECT * FROM read_parquet('${PARQUET_VIRTUAL}')`);
@@ -681,20 +698,24 @@ duckPronto.catch(() => {}); // o erro é mostrado por quem espera (carregarAno)
 function resolucoesPara(zoom) {
   return RESOLUCOES.filter(i => zoom >= i.minzoom - 0.5 && zoom < i.maxzoom + 0.5);
 }
-baixarBytes(PARQUET_URL).catch(() => {}); // o download do parquet também começa já
+if (!LEITURA_PARCIAL) baixarBytes(PARQUET_URL).catch(() => {}); // o download do parquet também começa já (no celular ele é lido por partes)
 
 // subquery base: lê o parquet, separa a resolução pela coluna h3_res, filtra pelo ano (coluna
 // "year" no arquivo novo) e já renomeia F001/T001 para os nomes
 // internos usados no resto do app (n_firmas/qt_vinc_ativos) — assim a
 // fórmula customizada e toda a UI continuam funcionando sem mudança
-async function baseOrigem(resolucao, ano) {
+// colunas lidas do parquet: só as do tema ativo (é só o que o popup mostra) — consultas
+// bem menores, em memória e em dados lidos. O CSV passa CHAVES para levar todas.
+const chavesDoTema = () => CHAVES.filter(k => VARIAVEIS[k].grupo === grupoAtivo);
+
+async function baseOrigem(resolucao, ano, chaves = chavesDoTema()) {
   const nomeVirtual = await garantirParquet();
   const condicao = condicaoSQLArea();
   // o filtro de ano fica no WHERE do nível externo: é ele que "abre" a
   // cláusula WHERE para o `AND ...` de condicaoSQLArea() encadear
   const origem = `
     FROM (
-      SELECT h3_address, year, abbrev_state, CAST(code_muni AS BIGINT) AS code_muni, ${CHAVES.map(k => colunasPorArquivo[nomeVirtual].has(VARIAVEIS[k].coluna) ? `${VARIAVEIS[k].inteiro ? `ROUND("${VARIAVEIS[k].coluna}", 0)` : `"${VARIAVEIS[k].coluna}"`} AS ${k}` : `CAST(NULL AS DOUBLE) AS ${k}`).join(", ")}
+      SELECT h3_address, year, abbrev_state, CAST(code_muni AS BIGINT) AS code_muni, ${chaves.map(k => colunasPorArquivo[nomeVirtual].has(VARIAVEIS[k].coluna) ? `${VARIAVEIS[k].inteiro ? `ROUND("${VARIAVEIS[k].coluna}", 0)` : `"${VARIAVEIS[k].coluna}"`} AS ${k}` : `CAST(NULL AS DOUBLE) AS ${k}`).join(", ")}
       FROM read_parquet('${nomeVirtual}')
       WHERE CAST("${COLUNA_RES}" AS INTEGER) = ${resolucao}
     ) a
@@ -711,7 +732,7 @@ async function aplicarAtributos(resolucao, ano, tokenRequisicao) {
   if (tokenRequisicao !== requisicaoAtual) return;
 
   const result = await conn.query(`
-    SELECT a.h3_address, ${CHAVES.map(k => `a.${k}`).join(", ")}, (${expressaoAtiva}) AS valor
+    SELECT a.h3_address, ${chavesDoTema().map(k => `a.${k}`).join(", ")}, (${expressaoAtiva}) AS valor
     ${origem}
   `);
   if (tokenRequisicao !== requisicaoAtual) return;
@@ -1206,7 +1227,7 @@ async function exportarCSV() {
   const resolucaoExport = parseInt(document.getElementById("export-resolucao").value, 10);
   setStatus(`Gerando CSV (resolução ${resolucaoExport})…`, "loading");
   try {
-    const { origem } = await baseOrigem(resolucaoExport, anoAtivo);
+    const { origem } = await baseOrigem(resolucaoExport, anoAtivo, CHAVES);
     const r = await conn.query(`
       SELECT a.h3_address, ${CHAVES.map(k => `a.${k}`).join(", ")}, (${expressaoAtiva}) AS valor
       ${origem}
