@@ -49,6 +49,19 @@
   #acess-tipo { max-width: 330px; }
   .campo select:hover, .campo select:focus { border-bottom-color: var(--verde); }
   .campo select:disabled { color: #999; cursor: not-allowed; }
+  .campo-busca { min-width: 250px; }
+  .busca-caixa { position: relative; display: flex; align-items: center; }
+  #municipio-busca { width: 100%; box-sizing: border-box; border: none; border-bottom: 1px solid #ccc; background: transparent; font: inherit; font-size: 15px; font-weight: 700;
+    color: var(--texto); padding: 3px 22px 3px 0; outline: none; }
+  #municipio-busca::placeholder { font-weight: 400; color: #999; font-size: 13px; }
+  #municipio-busca:focus { border-bottom-color: var(--verde); }
+  #municipio-limpar { position: absolute; right: 0; top: 0; border: none; background: none; font-size: 20px; line-height: 1; cursor: pointer; color: #666; padding: 0 2px; }
+  #municipio-lista { position: fixed; z-index: 8; margin: 0; padding: 4px; list-style: none; background: #fff; border-radius: 12px; box-shadow: var(--sombra); max-height: 320px; overflow-y: auto; font-size: 14px; }
+  #municipio-lista li { padding: 8px 10px; border-radius: 8px; cursor: pointer; display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+  #municipio-lista li small { color: #888; font-size: 12px; white-space: nowrap; }
+  #municipio-lista li.ativo, #municipio-lista li:hover { background: #e3f1f1; }
+  #municipio-lista li.vazio { color: #777; cursor: default; }
+  #municipio-lista li.vazio:hover { background: none; }
   #export-btn { margin-left: auto; background: var(--escuro); color: #fff; border: none; border-radius: 10px; padding: 12px 20px; font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap; }
   #export-btn:hover { background: #0b3a47; }
   #controls .hint, #acess-box .hint { font-size: 12px; color: #777; margin-top: 8px; }
@@ -164,7 +177,13 @@
     <div class="campo"><label for="ano-select">Ano</label><select id="ano-select"></select></div>
     <div class="campo"><label for="regiao-select">Região</label><select id="regiao-select"></select></div>
     <div class="campo"><label for="estado-select">Estado (UF)</label><select id="estado-select"></select></div>
-    <div class="campo"><label for="municipio-select">Município</label><select id="municipio-select" disabled></select></div>
+    <div class="campo campo-busca">
+      <label for="municipio-busca">Município</label>
+      <div class="busca-caixa">
+        <input id="municipio-busca" type="text" autocomplete="off" spellcheck="false" placeholder="Digite cidade e UF (ex.: Ribeirao Preto SP)" role="combobox" aria-expanded="false" aria-controls="municipio-lista" aria-autocomplete="list" />
+        <button id="municipio-limpar" type="button" aria-label="Limpar município" hidden>×</button>
+      </div>
+    </div>
     <button id="export-btn" type="button">↓ Exportar CSV</button>
   </div>
   <div class="hint" id="municipio-info"></div>
@@ -202,6 +221,9 @@
 <!-- cartão do hexágono clicado (substitui o popup) -->
 <aside id="cartao-hex" hidden></aside>
 
+<!-- lista do autocomplete de município (fica fora da barra para não ser cortada por ela) -->
+<ul id="municipio-lista" role="listbox" hidden></ul>
+
 <div id="legend">
   <div class="title" id="legend-title"></div>
   <div class="sub" id="legend-sub"></div>
@@ -213,7 +235,7 @@
 <script type="module">
 import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
 
-console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v54", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
+console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v55", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
 
 // ==================================================================
 // CONFIGURAÇÃO
@@ -1475,26 +1497,18 @@ selectEstado.addEventListener("change", () => {
   aplicarFiltroArea();
 });
 
-// ---- Município: só habilita depois de escolher a UF. A lista vem do próprio parquet
+// ---- Município: busca com autocomplete (sem precisar escolher a UF antes). A lista vem do próprio parquet
 // (code_muni/name_muni). Escolher um município FILTRA os hexágonos desse município E dos
 // demais da mesma UNIDADE POPULACIONAL (code_pop_unit), mesmo que fiquem em outra UF; sem
 // unidade populacional, só o próprio município. O mapa enquadra o conjunto e desenha os
 // limites (o do município escolhido mais grosso) com a API de malhas do IBGE (pública, com
 // CORS); se ela falhar, o filtro continua valendo, só sem zoom e sem limites.
 const IBGE_MALHA = "https://servicodados.ibge.gov.br/api/v3/malhas/municipios";
-const selectMunicipio = document.getElementById("municipio-select");
-const cacheMunicipios = {}; // uf → [{id, nome, pop, popNome}], lido do parquet
+const inputMunicipio = document.getElementById("municipio-busca");
+const listaMunicipio = document.getElementById("municipio-lista");
+const botaoLimparMunicipio = document.getElementById("municipio-limpar");
 let municipioGeo = null;    // GeoJSON do município escolhido (redesenhado a cada troca de fundo)
-let tokenMunicipio = 0;     // descarta respostas atrasadas de uma UF/município anterior
-
-function opcaoVazia(texto) {
-  selectMunicipio.innerHTML = "";
-  const o = document.createElement("option");
-  o.value = ""; o.textContent = texto;
-  selectMunicipio.appendChild(o);
-}
-
-opcaoVazia("Selecione uma UF primeiro"); // estado inicial: nenhuma UF escolhida
+let tokenMunicipio = 0;     // descarta respostas atrasadas de uma busca/município anterior
 
 function desenharMunicipio() {
   if (map.getLayer("municipio-linha")) map.removeLayer("municipio-linha");
@@ -1514,54 +1528,129 @@ function limitesDe(geo) {
   return b;
 }
 
-async function atualizarMunicipios() {
-  const meu = ++tokenMunicipio;
-  municipioAtivo = ""; municipioSel = null; // trocar a UF/região sempre volta para "todos os municípios"
+// trocar a Região/UF volta para "todos os municípios" (o município buscado deixa de valer)
+function atualizarMunicipios() {
+  tokenMunicipio++;
+  municipioAtivo = ""; municipioSel = null;
   municipioGeo = null; desenharMunicipio(); infoMunicipio("");
-  if (estadoAtivo === "todos") {
-    opcaoVazia("Selecione uma UF primeiro");
-    selectMunicipio.disabled = true;
-    return;
-  }
-  opcaoVazia("Carregando municípios…");
-  selectMunicipio.disabled = true;
-  try {
-    if (!cacheMunicipios[estadoAtivo]) {
-      await garantirParquet();
-      const temPop = colunasPorArquivo[PARQUET_VIRTUAL].has(COLUNA_POP);
-      const r = await conn.query(`
-        SELECT DISTINCT CAST(code_muni AS BIGINT) AS id, name_muni AS nome,
-          ${temPop ? `CAST("${COLUNA_POP}" AS VARCHAR)` : "CAST(NULL AS VARCHAR)"} AS pop,
-          ${colunasPorArquivo[PARQUET_VIRTUAL].has("name_pop_unit") ? "name_pop_unit" : "CAST(NULL AS VARCHAR)"} AS pop_nome
-        FROM read_parquet('${PARQUET_VIRTUAL}')
-        WHERE upper(abbrev_state) = '${estadoAtivo}' AND code_muni IS NOT NULL`);
-      const vistos = new Set();
-      cacheMunicipios[estadoAtivo] = r.toArray()
-        .map(m => ({ id: String(m.id), nome: m.nome, pop: m.pop ?? null, popNome: m.pop_nome ?? null }))
-        .filter(m => !vistos.has(m.id) && vistos.add(m.id))
-        .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
-    }
-    if (meu !== tokenMunicipio) return;
-    opcaoVazia(`Todos os municípios de ${estadoAtivo}`);
-    cacheMunicipios[estadoAtivo].forEach(m => {
-      const o = document.createElement("option");
-      o.value = m.id; o.textContent = m.nome;
-      selectMunicipio.appendChild(o);
-    });
-    selectMunicipio.disabled = false;
-  } catch (err) {
-    if (meu !== tokenMunicipio) return;
-    opcaoVazia("Lista indisponível");
-    setStatus(`Não foi possível carregar os municípios (${err.message}).`, "erro");
-  }
+  inputMunicipio.value = ""; botaoLimparMunicipio.hidden = true; fecharLista();
 }
+
+// ---- busca com autocomplete: lista de TODOS os municípios do parquet (uma consulta; fica em
+// localStorage por VERSAO_DADOS). A comparação ignora acentos, maiúsculas e pontuação, e a UF pode vir
+// antes ou depois do nome ("ribeirao preto sp", "SP, Ribeirão Preto").
+const semAcento = t => String(t ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const SIGLAS_UF = new Set(UFS.map(u => u.sigla.toLowerCase()));
+let todosMunicipios = null, carregandoMunicipios = null;
+function carregarMunicipios() {
+  if (todosMunicipios) return Promise.resolve(todosMunicipios);
+  if (carregandoMunicipios) return carregandoMunicipios;
+  const chaveLS = `municipios-${VERSAO_DADOS}`;
+  carregandoMunicipios = (async () => {
+    let lista = null;
+    try { lista = JSON.parse(localStorage.getItem(chaveLS)); } catch { /* sem cache */ }
+    if (!lista) {
+      await garantirParquet();
+      const cols = colunasPorArquivo[PARQUET_VIRTUAL];
+      const r = await conn.query(`
+        SELECT DISTINCT CAST(code_muni AS BIGINT) AS id, name_muni AS nome, upper(abbrev_state) AS uf,
+          ${cols.has(COLUNA_POP) ? `CAST("${COLUNA_POP}" AS VARCHAR)` : "CAST(NULL AS VARCHAR)"} AS pop,
+          ${cols.has("name_pop_unit") ? "name_pop_unit" : "CAST(NULL AS VARCHAR)"} AS pop_nome
+        FROM read_parquet('${PARQUET_VIRTUAL}')
+        WHERE code_muni IS NOT NULL AND name_muni IS NOT NULL`);
+      const vistos = new Set();
+      lista = r.toArray().map(m => ({ id: String(m.id), nome: m.nome, uf: m.uf ?? "", pop: m.pop ?? null, popNome: m.pop_nome ?? null }))
+        .filter(m => !vistos.has(m.id) && vistos.add(m.id));
+      try { localStorage.setItem(chaveLS, JSON.stringify(lista)); } catch { /* cheio/bloqueado: segue sem cache */ }
+    }
+    lista.forEach(m => { m.chave = semAcento(m.nome); m.palavras = m.chave.split(" "); });
+    lista.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+    return (todosMunicipios = lista);
+  })();
+  carregandoMunicipios.catch(() => { carregandoMunicipios = null; }); // permite tentar de novo
+  return carregandoMunicipios;
+}
+
+function buscarMunicipios(texto, max = 8) {
+  const toks = semAcento(texto).split(" ").filter(Boolean);
+  let uf = null;
+  if (toks.length > 1) { // sigla de UF no começo ou no fim ("campinas sp", "sp campinas")
+    if (SIGLAS_UF.has(toks[toks.length - 1])) uf = toks.pop();
+    else if (SIGLAS_UF.has(toks[0])) uf = toks.shift();
+  }
+  const q = toks.join(" ");
+  if (!q) return [];
+  const achados = [];
+  for (const m of todosMunicipios) {
+    if (uf && m.uf.toLowerCase() !== uf) continue;
+    let pt;
+    if (m.chave === q) pt = 0;
+    else if (m.chave.startsWith(q)) pt = 1;
+    else if (toks.every(t => m.palavras.some(w => w.startsWith(t)))) pt = 2;
+    else if (m.chave.includes(q)) pt = 3;
+    else continue;
+    achados.push([pt, m]);
+  }
+  achados.sort((a, b) => a[0] - b[0] || a[1].nome.length - b[1].nome.length || a[1].nome.localeCompare(b[1].nome, "pt-BR"));
+  return achados.slice(0, max).map(x => x[1]);
+}
+
+let sugestoes = [], itemAtivo = -1;
+function posicionarLista() {
+  const r = inputMunicipio.getBoundingClientRect();
+  listaMunicipio.style.left = `${r.left}px`; listaMunicipio.style.top = `${r.bottom + 6}px`; listaMunicipio.style.width = `${Math.max(r.width, 300)}px`;
+}
+function fecharLista() { listaMunicipio.hidden = true; inputMunicipio.setAttribute("aria-expanded", "false"); itemAtivo = -1; }
+function abrirLista(html) { listaMunicipio.innerHTML = html; posicionarLista(); listaMunicipio.hidden = false; inputMunicipio.setAttribute("aria-expanded", "true"); }
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+function marcarItem(i) {
+  itemAtivo = i;
+  [...listaMunicipio.children].forEach((li, k) => li.classList.toggle("ativo", k === i));
+  listaMunicipio.children[i]?.scrollIntoView({ block: "nearest" });
+}
+async function atualizarSugestoes() {
+  const texto = inputMunicipio.value;
+  botaoLimparMunicipio.hidden = !texto;
+  if (!semAcento(texto)) { fecharLista(); return; }
+  if (!todosMunicipios) {
+    abrirLista('<li class="vazio">Carregando municípios…</li>');
+    try { await carregarMunicipios(); } catch (err) { abrirLista(`<li class="vazio">Lista indisponível (${esc(err.message)})</li>`); return; }
+    if (inputMunicipio.value !== texto) return; // o usuário continuou digitando: a próxima chamada cuida
+  }
+  sugestoes = buscarMunicipios(texto);
+  if (!sugestoes.length) { abrirLista('<li class="vazio">Nenhum município encontrado</li>'); return; }
+  abrirLista(sugestoes.map((m, i) => `<li role="option" data-i="${i}"><span>${esc(m.nome)}</span><small>${esc(m.uf)}${m.popNome ? ` · ${esc(m.popNome)}` : ""}</small></li>`).join(""));
+  marcarItem(0);
+}
+inputMunicipio.addEventListener("input", atualizarSugestoes);
+inputMunicipio.addEventListener("focus", () => { carregarMunicipios().catch(() => {}); if (inputMunicipio.value && !municipioSel) atualizarSugestoes(); });
+inputMunicipio.addEventListener("keydown", e => {
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    if (listaMunicipio.hidden || !sugestoes.length) return;
+    e.preventDefault(); marcarItem((itemAtivo + (e.key === "ArrowDown" ? 1 : -1) + sugestoes.length) % sugestoes.length);
+  } else if (e.key === "Enter") {
+    if (!listaMunicipio.hidden && sugestoes[itemAtivo]) { e.preventDefault(); escolherMunicipio(sugestoes[itemAtivo]); }
+  } else if (e.key === "Escape") { fecharLista(); }
+});
+listaMunicipio.addEventListener("mousedown", e => { // mousedown: roda antes do input perder o foco
+  const li = e.target.closest("li[data-i]"); if (!li) return;
+  e.preventDefault(); escolherMunicipio(sugestoes[Number(li.dataset.i)]);
+});
+inputMunicipio.addEventListener("blur", () => setTimeout(fecharLista, 120));
+botaoLimparMunicipio.addEventListener("click", () => {
+  const tinha = !!municipioSel;
+  atualizarMunicipios(); inputMunicipio.focus();
+  if (tinha) aplicarFiltroArea();
+});
+window.addEventListener("resize", fecharLista);
+document.getElementById("controls").addEventListener("scroll", fecharLista);
 
 const infoMunicipioEl = document.getElementById("municipio-info");
 function infoMunicipio(texto) { infoMunicipioEl.textContent = texto; }
 
 // municípios da mesma unidade populacional do escolhido (inclui ele; pode haver de outras UFs)
 async function membrosDaUnidade(m) {
-  if (m.pop == null) return [{ id: m.id, nome: m.nome, uf: estadoAtivo }];
+  if (m.pop == null) return [{ id: m.id, nome: m.nome, uf: m.uf }];
   const r = await conn.query(`
     SELECT DISTINCT CAST(code_muni AS BIGINT) AS id, name_muni AS nome, abbrev_state AS uf
     FROM read_parquet('${PARQUET_VIRTUAL}')
@@ -1577,22 +1666,24 @@ async function malhaDoMunicipio(id, principal) {
   return (geo.features || [geo]).map(f => ({ type: "Feature", geometry: f.geometry || f, properties: { codigo: id, principal } }));
 }
 
-selectMunicipio.addEventListener("change", async () => {
+// escolher um município: o filtro vale em TODO o Brasil (ignora Região/UF, que voltam para "todos")
+async function escolherMunicipio(m) {
+  fecharLista();
   const meu = ++tokenMunicipio;
-  municipioAtivo = selectMunicipio.value;
-  municipioSel = municipioAtivo ? cacheMunicipios[estadoAtivo].find(m => m.id === municipioAtivo) || null : null;
+  inputMunicipio.value = `${m.nome} · ${m.uf}`; botaoLimparMunicipio.hidden = false; inputMunicipio.blur();
+  regiaoAtiva = "todas"; estadoAtivo = "todos"; selectRegiao.value = "todas"; selectEstado.value = "todos";
+  municipioAtivo = m.id; municipioSel = m;
   municipioGeo = null; desenharMunicipio(); infoMunicipio("");
-  if (!municipioSel) { aplicarFiltroArea(); return; } // "Todos os municípios": volta para a UF inteira
   const carga = carregarAno(anoAtivo); // o filtro (município + unidade populacional) já vale na consulta SQL
   try {
-    const membros = await membrosDaUnidade(municipioSel);
+    const membros = await membrosDaUnidade(m);
     if (meu !== tokenMunicipio) return;
-    const outros = membros.filter(m => m.id !== municipioSel.id);
-    infoMunicipio(municipioSel.pop == null
+    const outros = membros.filter(x => x.id !== m.id);
+    infoMunicipio(m.pop == null
       ? "Este município não pertence a nenhuma unidade populacional: só ele é mostrado."
-      : `Unidade populacional ${municipioSel.popNome || municipioSel.pop}: ${membros.length} municípios` +
-        (outros.length ? ` (além dele: ${outros.slice(0, 8).map(m => m.nome).join(", ")}${outros.length > 8 ? ` e mais ${outros.length - 8}` : ""}).` : "."));
-    const resultados = await Promise.allSettled(membros.map(m => malhaDoMunicipio(m.id, m.id === municipioSel.id)));
+      : `Unidade populacional ${m.popNome || m.pop}: ${membros.length} municípios` +
+        (outros.length ? ` (além dele: ${outros.slice(0, 8).map(x => x.nome).join(", ")}${outros.length > 8 ? ` e mais ${outros.length - 8}` : ""}).` : "."));
+    const resultados = await Promise.allSettled(membros.map(x => malhaDoMunicipio(x.id, x.id === m.id)));
     if (meu !== tokenMunicipio) return;
     const features = resultados.flatMap(r => r.status === "fulfilled" ? r.value : []);
     if (!features.length) throw new Error(resultados.find(r => r.status === "rejected")?.reason?.message || "sem geometria");
@@ -1602,9 +1693,10 @@ selectMunicipio.addEventListener("change", async () => {
   } catch (err) {
     if (meu !== tokenMunicipio) return;
     await carga;
+    if (UF_BBOX[m.uf]) map.fitBounds(UF_BBOX[m.uf], { padding: 30, duration: 800 }); // sem os limites do IBGE: enquadra a UF
     setStatus(`Filtro aplicado, mas os limites não puderam ser carregados (${err.message}).`, "erro");
   }
-});
+}
 
 // seletor de resolução de exportação — gerado a partir de RESOLUCOES,
 // então novas resoluções adicionadas ali aparecem aqui automaticamente
