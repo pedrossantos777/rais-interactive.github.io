@@ -12,256 +12,199 @@
 <script src="https://unpkg.com/pmtiles@3/dist/pmtiles.js"></script>
 
 <style>
-  html, body { margin: 0; padding: 0; height: 100%; font-family: system-ui, sans-serif; }
+  :root { --verde: #21908d; --escuro: #0f4c5c; --texto: #111; --suave: #666; --linha: #e6e6e6; --sombra: 0 4px 18px rgba(0,0,0,.18); }
+  html, body { margin: 0; padding: 0; height: 100%; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--texto); }
   #map { position: absolute; top: 0; bottom: 0; width: 100%; }
+  [hidden] { display: none !important; }
 
-  #controls {
-    position: absolute;
-    top: 12px;
-    left: 12px;
-    z-index: 1;
-    background: white;
-    padding: 10px 14px;
-    border-radius: 6px;
-    box-shadow: 0 1px 4px rgba(0,0,0,0.3);
-    font-size: 14px;
-    max-height: 92vh;
-    overflow-y: auto;
-    width: 280px;
-  }
-  #controls label { display: block; margin-bottom: 4px; margin-top: 10px; font-weight: 600; }
-  #controls label:first-child { margin-top: 0; }
-  #controls select, #controls input[type="text"] { font-size: 14px; padding: 4px; width: 100%; box-sizing: border-box; }
-  #controls .hint { font-size: 11px; color: #888; margin-top: 3px; }
-  #controls hr { border: none; border-top: 1px solid #e5e5e5; margin: 12px 0; }
-  #controls button {
-    margin-top: 6px;
-    width: 100%;
-    padding: 7px;
-    font-size: 13px;
-    font-weight: 600;
-    background: #21908d;
-    color: white;
-    border: none;
-    border-radius: 4px;
-    cursor: pointer;
-  }
-  #controls button:hover { background: #197b78; }
-  #controls button.secundario { background: #666; }
-  #controls button.secundario:hover { background: #444; }
+  /* ---------- cabeçalho ---------- */
+  #topo { position: absolute; top: 0; left: 0; right: 0; height: 64px; z-index: 4; background: #fff; box-shadow: 0 1px 6px rgba(0,0,0,.15);
+    display: flex; align-items: center; justify-content: space-between; padding: 0 20px; box-sizing: border-box; }
+  #topo .marca { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  #topo .marca svg { width: 38px; height: 38px; flex: none; }
+  #topo h1 { font-size: 20px; margin: 0; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #topo .selo { font-size: 12px; font-weight: 600; color: var(--escuro); background: #e3f1f1; border-radius: 999px; padding: 6px 12px; white-space: nowrap; }
+  button.icone { width: 40px; height: 40px; padding: 0; display: flex; align-items: center; justify-content: center; background: #fff; color: #333;
+    border: 1px solid #ccc; border-radius: 50%; cursor: pointer; flex: none; }
+  button.icone:hover { background: #eef5f5; }
+  button.icone[aria-expanded="true"] { background: var(--escuro); color: #fff; border-color: var(--escuro); }
+  button.icone svg { width: 20px; height: 20px; }
 
-  #opacidade-valor { font-weight: 400; color: #666; }
-
-  /* engrenagem (canto do painel) e a caixa de configurações que ela abre */
-  #painel-intro { position: relative; }
-  #painel-intro h1 { padding-right: 44px; }
-  #controls button.icone {
-    position: absolute; top: 0; right: 0; width: 36px; height: 36px; margin: 0; padding: 6px;
-    display: flex; align-items: center; justify-content: center;
-    background: #fff; color: #333; border: 1px solid #ccc; border-radius: 50%;
-  }
-  #controls button.icone:hover { background: #eef5f5; }
-  #controls button.icone[aria-expanded="true"] { background: #21908d; color: #fff; border-color: #21908d; }
-  #controls button.icone svg { width: 20px; height: 20px; }
-  #config-mapa { background: #f5f8f8; border: 1px solid #dde6e6; border-radius: 6px; padding: 10px; margin-bottom: 12px; }
-  #config-mapa[hidden] { display: none; }
-  #controls label.opcao-check { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-weight: 500; cursor: pointer; }
-  #controls label.opcao-check input { width: 16px; height: 16px; margin: 0; }
-
-  /* temas (grupos de variáveis): 4 botões com ícone */
-  #controls [hidden] { display: none !important; }
-  .grupos { display: grid; grid-template-columns: repeat(auto-fit, minmax(54px, 1fr)); gap: 6px; }
-  #controls .grupos button.grupo-card {
-    margin: 0; padding: 8px 2px 6px; background: #fff; color: #444; font-size: 11px; font-weight: 600;
-    border: 2px solid #d5d5d5; border-radius: 6px; display: flex; flex-direction: column; align-items: center; gap: 3px;
-  }
+  /* ---------- barra de filtros flutuante ---------- */
+  #controls { position: absolute; top: 80px; left: 50%; transform: translateX(-50%); width: min(1240px, calc(100vw - 40px)); box-sizing: border-box; z-index: 3;
+    background: #fff; border-radius: 14px; box-shadow: var(--sombra); padding: 12px 20px 14px; font-size: 14px; max-height: calc(100vh - 100px); overflow-y: auto; }
+  #controls.collapsed { display: none; }
+  .grupos { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--linha); }
+  #controls .grupos button.grupo-card { margin: 0; padding: 6px 14px 6px 10px; background: #fff; color: #444; font-size: 13px; font-weight: 600; cursor: pointer;
+    border: 1.5px solid #d5d5d5; border-radius: 999px; display: flex; flex-direction: row; align-items: center; gap: 6px; }
   #controls .grupos button.grupo-card:hover { background: #f3f9f9; border-color: #9bb; }
-  #controls .grupos button.grupo-card[aria-checked="true"] { border-color: #21908d; color: #21908d; box-shadow: 0 0 0 1px #21908d; }
-  .grupo-card svg { width: 24px; height: 24px; }
-
-  /* seletor de fundo: botões só com o nome */
-  .fundos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-  #controls .fundos button.fundo-card {
-    margin: 0; padding: 8px 2px; background: #fff; color: #222; font-weight: 500; font-size: 13px;
-    border: 2px solid #d5d5d5; border-radius: 6px; overflow: hidden; text-align: center;
-  }
-  #controls .fundos button.fundo-card:hover { background: #fff; border-color: #9bb; }
-  #controls .fundos button.fundo-card[aria-checked="true"] { border-color: #21908d; box-shadow: 0 0 0 1px #21908d; font-weight: 700; }
-  #municipio-select:disabled { color: #888; background: #f3f3f3; }
-
-  #status {
-    font-size: 12px;
-    color: #777;
-    margin-top: 10px;
-    min-height: 16px;
-  }
-  #status.loading { color: #21908d; }
+  #controls .grupos button.grupo-card[aria-checked="true"] { background: var(--escuro); border-color: var(--escuro); color: #fff; }
+  .grupo-card svg { width: 17px; height: 17px; }
+  .campos { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 26px; }
+  #acess-box { display: contents; }
+  .campo { display: flex; flex-direction: column; min-width: 96px; }
+  .campo label, #config-mapa label { font-size: 12px; color: var(--suave); font-weight: 400; margin: 0 0 2px; display: block; }
+  .campo select { border: none; border-bottom: 1px solid transparent; background: transparent; font: inherit; font-size: 15px; font-weight: 700; color: var(--texto);
+    padding: 2px 0; max-width: 250px; cursor: pointer; text-overflow: ellipsis; outline: none; }
+  #acess-tipo { max-width: 330px; }
+  .campo select:hover, .campo select:focus { border-bottom-color: var(--verde); }
+  .campo select:disabled { color: #999; cursor: not-allowed; }
+  #export-btn { margin-left: auto; background: var(--escuro); color: #fff; border: none; border-radius: 10px; padding: 12px 20px; font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+  #export-btn:hover { background: #0b3a47; }
+  #controls .hint, #acess-box .hint { font-size: 12px; color: #777; margin-top: 8px; }
+  #acess-box details.hint { flex-basis: 100%; margin: 0; }
+  #acess-box summary { cursor: pointer; }
+  #status { font-size: 12px; color: #777; min-height: 0; margin-top: 6px; }
+  #status:empty { display: none; }
+  #status.loading { color: var(--verde); }
   #status.erro { color: #c0392b; }
 
-  #legend {
-    position: absolute;
-    bottom: 24px;
-    right: 12px;
-    width: 440px;
-    max-width: calc(100vw - 48px);
-    box-sizing: border-box;
-    z-index: 1;
-    background: white;
-    padding: 10px 14px;
-    border-radius: 6px;
-    box-shadow: 0 1px 4px rgba(0,0,0,0.3);
-    font-size: 14px;
-  }
-  #legend .title { font-size: 15px; font-weight: 600; margin-bottom: 8px; }
-  #legend .ramp {
-    display: flex;
-    width: 100%;
-    height: 18px;
-    border-radius: 2px;
-    overflow: hidden;
-  }
+  /* ---------- configurações (engrenagem) ---------- */
+  #config-mapa { position: absolute; top: 72px; right: 16px; width: 300px; max-height: calc(100vh - 90px); overflow-y: auto; z-index: 6; box-sizing: border-box;
+    background: #fff; border-radius: 14px; box-shadow: var(--sombra); padding: 14px 16px 16px; font-size: 14px; }
+  #config-mapa .titulo { font-weight: 700; margin-bottom: 4px; }
+  #config-mapa label { margin-top: 12px; font-weight: 600; color: #333; font-size: 13px; }
+  #config-mapa select { width: 100%; font-size: 14px; padding: 5px; box-sizing: border-box; }
+  #config-mapa input[type="range"] { width: 100%; }
+  #opacidade-valor { font-weight: 400; color: #666; }
+  #config-mapa label.opcao-check { display: flex; align-items: center; gap: 8px; font-weight: 500; cursor: pointer; }
+  #config-mapa label.opcao-check input { width: 16px; height: 16px; margin: 0; }
+  .fundos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  #config-mapa .fundos button.fundo-card { margin: 0; padding: 8px 2px; background: #fff; color: #222; font-weight: 500; font-size: 13px; cursor: pointer;
+    border: 2px solid #d5d5d5; border-radius: 8px; text-align: center; }
+  #config-mapa .fundos button.fundo-card:hover { border-color: #9bb; }
+  #config-mapa .fundos button.fundo-card[aria-checked="true"] { border-color: var(--verde); box-shadow: 0 0 0 1px var(--verde); font-weight: 700; }
+
+  /* ---------- cartão do hexágono selecionado ---------- */
+  #cartao-hex { position: absolute; left: 20px; top: 214px; width: 300px; max-height: calc(100vh - 380px); overflow-y: auto; z-index: 4; box-sizing: border-box;
+    background: #fff; border-radius: 14px; box-shadow: var(--sombra); padding: 16px 18px 14px; font-size: 14px; }
+  #cartao-hex .topo { display: flex; justify-content: space-between; align-items: center; }
+  #cartao-hex .kicker { font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: #777; }
+  #cartao-hex .fechar { border: none; background: none; font-size: 22px; line-height: 1; cursor: pointer; color: #333; padding: 0 2px; }
+  #cartao-hex .titulo { font-size: 19px; font-weight: 700; margin: 8px 0 4px; }
+  #cartao-hex .h3 { font-size: 12px; color: #777; word-break: break-all; }
+  #cartao-hex hr { border: none; border-top: 1px solid var(--linha); margin: 12px 0; }
+  #cartao-hex .grande { font-size: 34px; font-weight: 800; color: var(--escuro); line-height: 1.1; font-variant-numeric: tabular-nums; }
+  #cartao-hex .grande small { font-size: 16px; font-weight: 700; }
+  #cartao-hex .rotulo { font-weight: 700; margin-top: 4px; }
+  #cartao-hex .sub { color: #555; margin-top: 6px; font-size: 13px; }
+  .pop-tab { border-collapse: collapse; width: 100%; font-size: 13px; }
+  .pop-tab th, .pop-tab td { padding: 4px 0; border-bottom: 1px solid #eee; vertical-align: top; }
+  .pop-tab th { text-align: left; font-weight: 400; color: #444; padding-right: 12px; }
+  .pop-tab td { text-align: right; white-space: nowrap; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+  /* ---------- legenda ---------- */
+  #legend { position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%); width: min(560px, calc(100vw - 40px)); box-sizing: border-box; z-index: 3;
+    background: #fff; padding: 12px 18px 12px; border-radius: 14px; box-shadow: var(--sombra); }
+  #legend .title { font-size: 15px; font-weight: 700; }
+  #legend .sub { font-size: 12px; color: #777; margin: 2px 0 8px; }
+  #legend .ramp { display: flex; width: 100%; height: 14px; border-radius: 3px; overflow: hidden; }
   #legend .ramp > div { flex: 1; }
-  #legend .labels {
-    position: relative;
-    height: 1.6em;
-    margin-top: 5px;
-    font-size: 13px;
-    color: #333;
-  }
+  #legend .labels { position: relative; height: 1.6em; margin-top: 5px; font-size: 13px; color: #333; }
   #legend .labels span { white-space: nowrap; }
-  #legend .labels span.rotulo { position: absolute; top: 0; } /* alinhado à fronteira entre classes */
-  #legend .nota { font-size: 12px; color: #777; margin-top: 6px; }
+  #legend .labels span.rotulo { position: absolute; top: 0; }
+  #legend .nota { font-size: 11px; color: #888; margin-top: 4px; }
 
-  .maplibregl-popup { z-index: 2; } /* acima da legenda e do painel (z-index 1) */
-  .maplibregl-popup-content { font-size: 13px; padding: 12px 14px 10px; max-height: 60vh; overflow-y: auto; }
-  .pop-topo { margin-bottom: 8px; padding-right: 16px; line-height: 1.5; }
-  .pop-topo code { font-size: 12px; background: #f1f1f1; padding: 1px 5px; border-radius: 3px; word-break: break-all; }
-  .pop-tab { border-collapse: collapse; width: 100%; }
-  .pop-tab tr.pop-grupo th { padding-top: 10px; font-weight: 700; color: #21908d; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; border-bottom: 1px solid #bbb; }
-  .pop-tab th, .pop-tab td { padding: 3px 0; border-bottom: 1px solid #eee; vertical-align: top; }
-  .pop-tab th { text-align: left; font-weight: 400; color: #444; padding-right: 16px; }
-  .pop-tab td { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .pop-tab thead th { font-weight: 600; color: #111; border-bottom: 1px solid #bbb; }
-  .pop-tab thead th:last-child { text-align: right; padding-right: 0; }
-  .pop-tab tr.pop-valor th, .pop-tab tr.pop-valor td { font-weight: 700; color: #111; font-size: 14px; border-bottom: 2px solid #999; padding-bottom: 6px; }
+  #toggle-controls { position: absolute; top: 76px; left: 12px; z-index: 5; background: #fff; border: none; border-radius: 10px; box-shadow: var(--sombra);
+    height: 40px; padding: 0 14px; font-size: 14px; font-weight: 600; cursor: pointer; display: none; align-items: center; justify-content: center; gap: 6px; }
 
-  #toggle-controls {
-    position: absolute;
-    top: 12px;
-    left: 12px;
-    z-index: 2;
-    background: white;
-    border: none;
-    border-radius: 6px;
-    box-shadow: 0 1px 4px rgba(0,0,0,0.3);
-    width: 40px;
-    height: 40px;
-    font-size: 18px;
-    cursor: pointer;
-    display: none; /* só aparece em telas pequenas, via JS */
-    align-items: center;
-    justify-content: center;
-  }
-
-  #controls.collapsed { display: none; }
-
+  @media (max-width: 900px) { #cartao-hex { top: 190px; max-height: calc(100vh - 360px); } }
   @media (max-width: 640px) {
-    #controls { width: min(280px, 85vw); padding-top: 58px; } /* espaço para o botão ☰/✕, que fica sobre o canto do painel */
-    /* celular: a legenda ocupa a largura da tela, com fonte um pouco menor, e some
-       (visibility, para manter o layout medido) enquanto o painel está aberto, para
-       nunca ficar por cima dele */
-    #legend { left: 12px; right: 12px; bottom: 34px; width: auto; max-width: none; padding: 8px 12px; }
-    #legend .title { font-size: 14px; }
+    #topo { padding: 0 12px; height: 56px; } #topo h1 { font-size: 16px; } #topo .selo { display: none; }
+    #controls { top: 124px; left: 12px; right: 12px; transform: none; width: auto; max-height: calc(100vh - 140px); padding: 12px 14px; }
+    .campos { gap: 10px 16px; } .campo { min-width: 120px; flex: 1 1 120px; } .campo select { max-width: 100%; }
+    #export-btn { margin-left: 0; width: 100%; }
+    #toggle-controls { top: 68px; }
+    #config-mapa { top: 64px; right: 12px; left: 12px; width: auto; }
+    /* celular: legenda na largura da tela e escondida enquanto os filtros estão abertos */
+    #legend { left: 12px; right: 12px; bottom: 34px; transform: none; width: auto; padding: 8px 12px; }
     #legend .labels { font-size: 12px; }
     #controls:not(.collapsed) ~ #legend { visibility: hidden; pointer-events: none; }
-    /* popup do hexágono: altura limitada, com barra de rolagem para ver todas as variáveis */
-    /* no celular o popup vira um painel fixo na base da tela (largura total, sem sair da tela) */
-    .maplibregl-popup { position: fixed !important; left: 12px !important; right: 12px !important; bottom: 12px !important; top: auto !important; transform: none !important; max-width: none !important; }
-    .maplibregl-popup-tip { display: none; }
-    .maplibregl-popup-content { max-height: 45vh; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
-  }
-  #painel-intro { margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid #e5e5e5; }
-  #painel-intro h1 {
-    font-size: 15px;
-    font-weight: 700;
-    margin: 0 0 6px 0;
-    line-height: 1.3;
-  }
-  #painel-intro p {
-    font-size: 12px;
-    color: #666;
-    margin: 0;
-    line-height: 1.45;
+    /* cartão do hexágono vira um painel fixo na base da tela */
+    #cartao-hex { left: 12px; right: 12px; top: auto; bottom: 12px; width: auto; max-height: 45vh; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
   }
 </style>
 </head>
 <body>
 
-<button id="toggle-controls" aria-label="Mostrar/ocultar painel de controles">☰</button>
+<header id="topo">
+  <div class="marca">
+    <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M12 3l8 4.6v9.2L12 21.4 4 16.8V7.6z" fill="#0f4c5c"/><path d="M28 12l8 4.6v9.2L28 30.4l-8-4.6v-9.2z" fill="#21908d"/><path d="M14 22l8 4.6v9.2L14 40.4 6 35.8v-9.2z" fill="#5dc863" transform="translate(0 -6)"/></svg>
+    <h1>RAIS agregada em H3</h1>
+    <span class="selo">Vínculos, estabelecimentos e acessibilidade</span>
+  </div>
+  <button id="config-btn" class="icone" type="button" aria-expanded="false" aria-controls="config-mapa" aria-label="Configurações do mapa" title="Configurações do mapa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+</header>
+
+<button id="toggle-controls" aria-label="Mostrar/ocultar filtros">☰</button>
 
 <div id="map"></div>
 
+<!-- barra de filtros: tema (botões) + campos -->
 <div id="controls">
-  <div id="painel-intro">
-    <h1>RAIS agregada em H3 - informações sobre vínculos e estabelecimentos</h1>
-    <p>Mapa interativo de dados agregados por hexágonos em H3. Escolha o tema (Emprego, Saúde, Educação ou Demografia) e a variável para visualizar os dados. Filtros são feitos a partir da Região/UF. Os dados podem ser exportados em CSV.</p>
-    <button id="config-btn" class="icone" type="button" aria-expanded="false" aria-controls="config-mapa" aria-label="Configurações do mapa" title="Configurações do mapa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+  <div id="grupo-opcoes" class="grupos" role="radiogroup" aria-label="Tema"></div>
+
+  <div class="campos">
+    <div class="campo" id="campo-variavel">
+      <label for="variavel-select" id="variavel-label">Variável</label>
+      <select id="variavel-select"></select>
+    </div>
+
+    <div id="acess-box" hidden>
+      <div class="campo"><label for="acess-modo">Modo</label><select id="acess-modo"></select></div>
+      <div class="campo"><label for="acess-tipo">Indicador</label><select id="acess-tipo"></select></div>
+      <div class="campo"><label for="acess-alvo" id="acess-alvo-label">Oportunidade</label><select id="acess-alvo"></select></div>
+      <div class="campo" id="acess-tempo-box"><label for="acess-tempo">Tempo</label><select id="acess-tempo"></select></div>
+      <details class="hint">
+        <summary>Por que a soma pode diferir?</summary>
+        Para proteger informações sigilosas, aplicamos regras de proteção estatística aos empregos exibidos em cada hexágono (“Empregos na grade pública”). A acessibilidade (“Empregos acessíveis”) é calculada com os dados de emprego de acesso restrito. Por isso, a soma dos valores públicos dentro de uma área alcançável pode diferir do indicador, mesmo para o mesmo ano e tempo de viagem.
+      </details>
+    </div>
+
+    <div class="campo"><label for="ano-select">Ano</label><select id="ano-select"></select></div>
+    <div class="campo"><label for="regiao-select">Região</label><select id="regiao-select"></select></div>
+    <div class="campo"><label for="estado-select">Estado (UF)</label><select id="estado-select"></select></div>
+    <div class="campo"><label for="municipio-select">Município</label><select id="municipio-select" disabled></select></div>
+    <button id="export-btn" type="button">↓ Exportar CSV</button>
   </div>
+  <div class="hint" id="municipio-info"></div>
+  <div id="status"></div>
+</div>
 
-  <!-- engrenagem: método de classificação, número de classes, paleta e opacidade -->
-  <div id="config-mapa" hidden>
-    <label for="metodo-select">Método de classificação</label>
-    <select id="metodo-select">
-      <option value="quantis">Quantis</option>
-      <option value="igual">Intervalos iguais</option>
-      <option value="jenks">Natural breaks (Jenks)</option>
-    </select>
+<!-- engrenagem: classificação, classes, paleta, opacidade, bairros, fundo do mapa e resolução do CSV -->
+<div id="config-mapa" hidden>
+  <div class="titulo">Configurações do mapa</div>
+  <label for="metodo-select">Método de classificação</label>
+  <select id="metodo-select">
+    <option value="quantis">Quantis</option>
+    <option value="igual">Intervalos iguais</option>
+    <option value="jenks">Natural breaks (Jenks)</option>
+  </select>
 
-    <label for="classes-select">Número de classes</label>
-    <select id="classes-select"></select>
+  <label for="classes-select">Número de classes</label>
+  <select id="classes-select"></select>
 
-    <label for="paleta-select">Paleta de cores</label>
-    <select id="paleta-select"></select>
+  <label for="paleta-select">Paleta de cores</label>
+  <select id="paleta-select"></select>
 
-    <label for="opacidade-input">Opacidade da camada: <span id="opacidade-valor">85%</span></label>
-    <input type="range" id="opacidade-input" min="0" max="100" value="85" />
+  <label for="opacidade-input">Opacidade da camada: <span id="opacidade-valor">85%</span></label>
+  <input type="range" id="opacidade-input" min="0" max="100" value="85" />
 
-    <label class="opcao-check"><input type="checkbox" id="bairros-check" checked /> Mostrar nomes dos bairros</label>
-  </div>
-
-  <label for="ano-select">Ano</label>
-  <select id="ano-select"></select>
-
-  <label id="grupo-label">Tema</label>
-  <div id="grupo-opcoes" class="grupos" role="radiogroup" aria-labelledby="grupo-label"></div>
-
-  <label for="variavel-select">Variável</label>
-  <select id="variavel-select"></select>
-
-  <hr />
+  <label class="opcao-check"><input type="checkbox" id="bairros-check" checked /> Mostrar nomes dos bairros</label>
 
   <label id="fundo-label">Fundo do mapa</label>
   <div id="fundo-opcoes" class="fundos" role="radiogroup" aria-labelledby="fundo-label"></div>
 
-  <label for="regiao-select">Região</label>
-  <select id="regiao-select"></select>
-
-  <label for="estado-select">Estado (UF)</label>
-  <select id="estado-select"></select>
-
-  <label for="municipio-select">Município</label>
-  <select id="municipio-select" disabled></select>
-  <div class="hint" id="municipio-info"></div>
-
-  <label for="export-resolucao">Exportar CSV — resolução</label>
+  <label for="export-resolucao">Resolução do CSV exportado</label>
   <select id="export-resolucao"></select>
-  <button id="export-btn">Exportar CSV</button>
-
-  <div id="status"></div>
 </div>
+
+<!-- cartão do hexágono clicado (substitui o popup) -->
+<aside id="cartao-hex" hidden></aside>
 
 <div id="legend">
   <div class="title" id="legend-title"></div>
+  <div class="sub" id="legend-sub"></div>
   <div class="ramp" id="legend-ramp"></div>
   <div class="labels" id="legend-labels"></div>
   <div class="nota">Hexágonos sem dado ficam transparentes</div>
@@ -270,7 +213,7 @@
 <script type="module">
 import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
 
-console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v52", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
+console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v54", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
 
 // ==================================================================
 // CONFIGURAÇÃO
@@ -283,18 +226,18 @@ console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v52", "background: #21908d
 //   1) geometria_cens.pmtiles      → forma dos hexágonos (1 arquivo só,
 //      todas as resoluções e UFs; nunca muda por ano). URL: PMTILES_URL.
 //      PRECISA ter as camadas h3_r03, h3_r05, h3_r07 e h3_r09.
-//   2) rais_h3_censurada_pop_res_3_5_7_9.parquet → UM arquivo com TODAS as resoluções e anos.
+//   2) rais_h3_unificada_acessibilidade.parquet → UM arquivo com TODAS as resoluções e anos.
 //      Colunas: h3_address, h3_res (3/5/7/9 — é por ela que o HTML separa as
 //      resoluções), ano, abbrev_state (UF), code_muni e name_muni (município),
 //      code_pop_unit e name_pop_unit (unidade populacional) e as colunas de valor
-//      (ver VARIAVEIS). URL: PARQUET_URL. O filtro de resolução, ano, Região/UF e
+//      (ver VARIAVEIS; as de acessibilidade têm o formato modo_indicador, ex.: walk_CMATT30 — ver ACESS_*). URL: PARQUET_URL. O filtro de resolução, ano, Região/UF e
 //      município (+ unidade populacional) é feito em SQL — ver baseOrigem() e condicaoSQLArea().
 //      Variáveis de VARIAVEIS cuja coluna não existir no parquet continuam no menu, mas vazias.
 const BASE_URL = "https://s3-publico.ipea.gov.br/h3br"; // raiz; os 2 arquivos ficam na subpasta rais_setores/
 const PMTILES_URL = `${BASE_URL}/rais_setores/geometria_cens.pmtiles`; // arquivo (1)
 const DATA_BASE = `${BASE_URL}/rais_setores`; // pasta do parquet de atributos (ajuste aqui se o caminho mudar)
-const PARQUET_URL = `${DATA_BASE}/rais_h3_censurada_pop_res_3_5_7_9.parquet`; // arquivo (2) — nome remoto
-const PARQUET_VIRTUAL = "rais_h3_censurada_pop_res_3_5_7_9.parquet"; // nome com que fica registrado dentro do DuckDB
+const PARQUET_URL = `${DATA_BASE}/rais_h3_unificada_acessibilidade.parquet`; // arquivo (2) — nome remoto
+const PARQUET_VIRTUAL = "rais_h3_unificada_acessibilidade.parquet"; // nome com que fica registrado dentro do DuckDB
 const COLUNA_RES = "h3_res"; // coluna do parquet com a resolução H3 de cada linha (3, 5, 7 ou 9)
 const COLUNA_ANO = "ano";    // coluna do parquet com o ano
 const COLUNA_POP = "code_pop_unit"; // código da unidade populacional (name_pop_unit traz o nome)
@@ -310,7 +253,7 @@ const ANO_INICIAL = 2023;
 // Os parquets baixados ficam guardados no navegador (Cache API) e só são baixados de novo
 // quando este valor muda. >>> TROQUE-O SEMPRE QUE SUBSTITUIR OS PARQUETS NO SERVIDOR <<<
 // (senão quem já visitou continua vendo os dados antigos). Dica: ?semcache na URL ignora o cache.
-const VERSAO_DADOS = "2026-12-16";
+const VERSAO_DADOS = "2026-12-17";
 const ZOOM_INICIAL = 4;
 
 // Faixa de zoom de cada resolução. minzoom é INCLUSIVO e maxzoom EXCLUSIVO, então o
@@ -342,7 +285,8 @@ const GRUPOS = {
   emprego:    { label: "Emprego",    icone: ICONE('<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>') },
   saude:      { label: "Saúde",      icone: ICONE('<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>') },
   educacao:   { label: "Educação",   icone: ICONE('<path d="M22 10 12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/>') },
-  demografia: { label: "Demografia", icone: ICONE('<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>') }
+  demografia: { label: "Demografia", icone: ICONE('<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>') },
+  acessibilidade: { label: "Acessibilidade", icone: ICONE('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>') }
 };
 
 // >>> VARIÁVEIS DO SELETOR. Chave = apelido curto (usado no SQL, no popup e no CSV).
@@ -350,13 +294,14 @@ const GRUPOS = {
 // Para incluir uma variável nova, é só acrescentar uma linha. "inteiro: true"
 // arredonda o valor para o inteiro mais próximo já na consulta (ex.: renda).
 // Colunas que não existirem no parquet viram vazio (NULL), sem quebrar nada.
-// F001 = firmas; T001 = vínculos ativos (total); T002–T009 = vínculos por setor;
+// F001 = firmas; T001 = empregos (total) da grade pública protegida; F002–F009 = firmas por setor.
+// T002–T009 ficam FORA de propósito: a grade pública só expõe T001 e as firmas (salvaguarda de sigilo da v3).
 // R001 = renda; qt_* = quantidade de PESSOAS. <<<
 const VARIAVEIS = {
   // ---- Emprego ----
   n_firmas:                  { grupo: "emprego", label: "Quantidade de firmas",                     coluna: "F001" },
-  qt_vinc_ativos:            { grupo: "emprego", label: "Vínculos ativos (total)",                  coluna: "T001" },
-  // F002–F009: firmas por setor (mesma ordem de setores de T002–T009; confira no dicionário do parquet)
+  qt_vinc_ativos:            { grupo: "emprego", label: "Empregos na grade pública (T001)",                  coluna: "T001" },
+  // F002–F009: firmas por setor (confira a ordem dos setores no dicionário do parquet)
   firmas_agro_mineracao:            { grupo: "emprego", label: "Firmas: Agropecuária e Mineração",       coluna: "F002" },
   firmas_industria:                 { grupo: "emprego", label: "Firmas: Indústria de Transformação",     coluna: "F003" },
   firmas_construcao_utilidades:     { grupo: "emprego", label: "Firmas: Construção e Utilidades Públicas", coluna: "F004" },
@@ -365,14 +310,6 @@ const VARIAVEIS = {
   firmas_servicos_empresariais:     { grupo: "emprego", label: "Firmas: Serviços Empresariais e de Conhecimento", coluna: "F007" },
   firmas_servicos_publicos_sociais: { grupo: "emprego", label: "Firmas: Serviços Públicos e Sociais",    coluna: "F008" },
   firmas_logistica:                 { grupo: "emprego", label: "Firmas: Logística",                      coluna: "F009" },
-  agro_mineracao:            { grupo: "emprego", label: "Vínculos: Agropecuária e Mineração",       coluna: "T002" },
-  industria:                 { grupo: "emprego", label: "Vínculos: Indústria de Transformação",     coluna: "T003" },
-  construcao_utilidades:     { grupo: "emprego", label: "Vínculos: Construção e Utilidades Públicas", coluna: "T004" },
-  comercio:                  { grupo: "emprego", label: "Vínculos: Comércio Atacadista e Varejista", coluna: "T005" },
-  servicos_consumidor_lazer: { grupo: "emprego", label: "Vínculos: Serviços ao Consumidor e Lazer", coluna: "T006" },
-  servicos_empresariais:     { grupo: "emprego", label: "Vínculos: Serviços Empresariais e de Conhecimento", coluna: "T007" },
-  servicos_publicos_sociais: { grupo: "emprego", label: "Vínculos: Serviços Públicos e Sociais",    coluna: "T008" },
-  logistica:                 { grupo: "emprego", label: "Vínculos: Logística",                      coluna: "T009" },
   renda:                     { grupo: "emprego", label: "Renda",                                    coluna: "R001", inteiro: true },
   // ---- Saúde ----
   total_saude:               { grupo: "saude",   label: "Saúde: total",                             coluna: "total_saude" },
@@ -386,9 +323,36 @@ const VARIAVEIS = {
   qt_homens:                 { grupo: "demografia", label: "Homens (nº de pessoas)",                coluna: "qt_homens" },
   qt_mulheres:               { grupo: "demografia", label: "Mulheres (nº de pessoas)",              coluna: "qt_mulheres" },
   qt_negra:                  { grupo: "demografia", label: "População negra (nº de pessoas)",       coluna: "qt_negra" },
-  qt_branca:                 { grupo: "demografia", label: "População branca (nº de pessoas)",      coluna: "qt_branca" }
+  qt_branca:                 { grupo: "demografia", label: "População branca (nº de pessoas)",      coluna: "qt_branca" },
+  // ---- Acessibilidade: a coluna (e o rótulo) destas duas entradas são montados pelos seletores
+  // do tema — ver ACESS_* e atualizarColunasAcess(). "finito": Inf (nenhuma oportunidade alcançável) vira vazio.
+  acess_walk:                { grupo: "acessibilidade", label: "", rotuloPopup: "A pé",      coluna: "walk_CMATT30",    finito: true },
+  acess_bicycle:             { grupo: "acessibilidade", label: "", rotuloPopup: "Bicicleta", coluna: "bicycle_CMATT30", finito: true },
+  acess_ano:                 { grupo: "acessibilidade", label: "Ano da acessibilidade", coluna: "ano_acessibilidade", ano: true }
 };
 const CHAVES = Object.keys(VARIAVEIS);
+
+// >>> ACESSIBILIDADE (dicionário do aopdata). Nome da coluna = modo + "_" + indicador + alvo + tempo,
+// ex.: walk_CMATT30 = empregos (TT) alcançáveis a pé em até 30 min. TMI não tem tempo limite (é o próprio tempo, em min).
+// CMA = ativa (oportunidades que o morador alcança) · CMP = passiva (pessoas que chegam ao hexágono) · TMI = tempo até a mais próxima.
+// Só existem as colunas de "walk" e "bicycle" e os limites de 15/30/45/60 min. <<<
+const ACESS_MODOS = [["walk", "A pé"], ["bicycle", "Bicicleta"]];
+const ACESS_TEMPOS = [15, 30, 45, 60];
+const ACESS_TIPOS = {
+  CMA: { label: "Oportunidades alcançáveis (ativa)", titulo: "acessíveis", tempo: true, alvos: [
+    ["TT", "Empregos (todos)"], ["TB", "Empregos de baixa escolaridade"], ["TM", "Empregos de média escolaridade"], ["TA", "Empregos de alta escolaridade"],
+    ["ST", "Saúde (todos os estabelecimentos)"], ["SB", "Saúde de baixa complexidade"], ["SM", "Saúde de média complexidade"], ["SA", "Saúde de alta complexidade"],
+    ["ET", "Escolas (todas)"], ["EI", "Escolas de ensino infantil"], ["EF", "Escolas de ensino fundamental"], ["EM", "Escolas de ensino médio"],
+    ["MT", "Matrículas (todos os níveis)"], ["MI", "Matrículas do ensino infantil"], ["MF", "Matrículas do ensino fundamental"], ["MM", "Matrículas do ensino médio"],
+    ["CT", "CRAS"]] },
+  CMP: { label: "Pessoas que chegam ao hexágono (passiva)", titulo: "que chegam", tempo: true, alvos: [
+    ["PT", "População total"], ["PH", "Homens"], ["PM", "Mulheres"], ["PB", "População branca"], ["PA", "População amarela"], ["PI", "População indígena"], ["PN", "População negra"],
+    ["P0005I", "0 a 5 anos"], ["P0614I", "6 a 14 anos"], ["P1518I", "15 a 18 anos"], ["P1924I", "19 a 24 anos"], ["P2539I", "25 a 39 anos"], ["P4069I", "40 a 69 anos"], ["P70I", "70 anos ou mais"]] },
+  TMI: { label: "Tempo até a mais próxima (min)", titulo: "tempo mínimo (min)", tempo: false, alvos: [
+    ["ST", "Saúde (todos os estabelecimentos)"], ["SB", "Saúde de baixa complexidade"], ["SM", "Saúde de média complexidade"], ["SA", "Saúde de alta complexidade"],
+    ["ET", "Escolas (todas)"], ["EI", "Escolas de ensino infantil"], ["EF", "Escolas de ensino fundamental"], ["EM", "Escolas de ensino médio"], ["CT", "CRAS"]] }
+};
+const acessSel = { tipo: "CMA", alvo: "TT", tempo: 30 };
 const VARIAVEL_INICIAL = "n_firmas";
 
 const CLASSES_MIN = 4, CLASSES_MAX = 8, CLASSES_INICIAL = 5;
@@ -737,7 +701,7 @@ async function baseOrigem(resolucao, ano, chaves = chavesDoTema()) {
   // cláusula WHERE para o `AND ...` de condicaoSQLArea() encadear
   const origem = `
     FROM (
-      SELECT h3_address, "${COLUNA_ANO}" AS year, abbrev_state, CAST(code_muni AS BIGINT) AS code_muni, ${colunasPorArquivo[nomeVirtual].has(COLUNA_POP) ? `CAST("${COLUNA_POP}" AS VARCHAR)` : "CAST(NULL AS VARCHAR)"} AS code_pop_unit, ${chaves.map(k => colunasPorArquivo[nomeVirtual].has(VARIAVEIS[k].coluna) ? `${VARIAVEIS[k].inteiro ? `ROUND("${VARIAVEIS[k].coluna}", 0)` : `"${VARIAVEIS[k].coluna}"`} AS ${k}` : `CAST(NULL AS DOUBLE) AS ${k}`).join(", ")}
+      SELECT h3_address, "${COLUNA_ANO}" AS year, abbrev_state, CAST(code_muni AS BIGINT) AS code_muni, ${colunasPorArquivo[nomeVirtual].has(COLUNA_POP) ? `CAST("${COLUNA_POP}" AS VARCHAR)` : "CAST(NULL AS VARCHAR)"} AS code_pop_unit, ${chaves.map(k => colunasPorArquivo[nomeVirtual].has(VARIAVEIS[k].coluna) ? `${VARIAVEIS[k].inteiro ? `ROUND("${VARIAVEIS[k].coluna}", 0)` : VARIAVEIS[k].finito ? `CASE WHEN isfinite(CAST("${VARIAVEIS[k].coluna}" AS DOUBLE)) THEN CAST("${VARIAVEIS[k].coluna}" AS DOUBLE) END` : `"${VARIAVEIS[k].coluna}"`} AS ${k}` : `CAST(NULL AS DOUBLE) AS ${k}`).join(", ")}
       FROM read_parquet('${nomeVirtual}')
       WHERE CAST("${COLUNA_RES}" AS INTEGER) = ${resolucao}
     ) a
@@ -754,7 +718,7 @@ async function aplicarAtributos(resolucao, ano, tokenRequisicao) {
   if (tokenRequisicao !== requisicaoAtual) return;
 
   const result = await conn.query(`
-    SELECT a.h3_address, ${chavesDoTema().map(k => `a.${k}`).join(", ")}, (${expressaoAtiva}) AS valor
+    SELECT a.h3_address, a.abbrev_state, ${chavesDoTema().map(k => `a.${k}`).join(", ")}, (${expressaoAtiva}) AS valor
     ${origem}
   `);
   if (tokenRequisicao !== requisicaoAtual) return;
@@ -1070,25 +1034,43 @@ function limparDestaque() {
   map.setFeatureState({ source: "hex", sourceLayer: sourceLayerId(hexSelecionado.res), id: hexSelecionado.id }, { selecionado: false });
   hexSelecionado = null;
 }
-// abre o popup do hexágono clicado e destaca o contorno dele; ao fechar o
-// popup (ou clicar fora) o destaque some. Só há um popup/destaque por vez.
+// abre o cartão do hexágono clicado (à esquerda) e destaca o contorno dele; ao fechar o
+// cartão (× ou clique fora de um hexágono) o destaque some. Só há um cartão/destaque por vez.
+const cartaoHex = document.getElementById("cartao-hex");
+function fecharCartao() {
+  cartaoHex.hidden = true; cartaoHex.innerHTML = "";
+  popupAtual = null; limparDestaque();
+}
 function mostrarPopupHex(res, hexId, lngLat, html) {
-  if (popupAtual) { const antigo = popupAtual; popupAtual = null; antigo.remove(); }
   limparDestaque();
   map.setFeatureState({ source: "hex", sourceLayer: sourceLayerId(res), id: hexId }, { selecionado: true });
   hexSelecionado = { res, id: hexId };
-  const popup = new maplibregl.Popup({ maxWidth: "min(420px, 90vw)" }).setLngLat(lngLat).setHTML(html).addTo(map);
-  popupAtual = popup;
-  popup.on("close", () => { if (popupAtual === popup) { popupAtual = null; limparDestaque(); } });
+  cartaoHex.innerHTML = html; cartaoHex.hidden = false; cartaoHex.scrollTop = 0;
+  cartaoHex.querySelector(".fechar").addEventListener("click", fecharCartao);
+  popupAtual = { remove: fecharCartao };
 }
+map.on("click", e => { // clique fora de qualquer hexágono fecha o cartão
+  if (cartaoHex.hidden) return;
+  const camadas = RESOLUCOES.map(i => layerId(i.res)).filter(id => map.getLayer(id));
+  if (!map.queryRenderedFeatures(e.point, { layers: camadas }).length) fecharCartao();
+});
 
-// conteúdo do popup: identificação do hexágono, o "Valor exibido" (a variável pintada no
-// mapa) em negrito no topo e, abaixo, só as variáveis do TEMA selecionado no menu
-function htmlPopup(hexId, row, valor) {
+// unidade do valor: o tempo mínimo (TMI) é em minutos
+const sufixoUnidade = k => (grupoAtivo === "acessibilidade" && acessSel.tipo === "TMI" && k.startsWith("acess_") && !VARIAVEIS[k].ano) ? " min" : "";
+
+// conteúdo do cartão: UF e identificador do hexágono, o valor exibido (a variável pintada no
+// mapa) em destaque e, abaixo, só as variáveis do TEMA selecionado no menu
+function htmlPopup(hexId, row, valor, res) {
   const linhas = CHAVES.filter(k => VARIAVEIS[k].grupo === grupoAtivo)
-    .map(k => `<tr><th>${VARIAVEIS[k].label}</th><td>${formatarNumero(row ? num(row[k]) : null)}</td></tr>`).join("");
-  return `<div class="pop-topo"><b>Hexágono</b> <code>${hexId}</code><br>Ano ${anoAtivo} · ${GRUPOS[grupoAtivo].label}</div>` +
-    `<table class="pop-tab"><tbody><tr class="pop-valor"><th>Valor exibido</th><td>${formatarNumero(valor)}</td></tr>${linhas}</tbody></table>`;
+    .map(k => { const v = row ? num(row[k]) : null; return `<tr><th>${VARIAVEIS[k].rotuloPopup || VARIAVEIS[k].label}</th><td>${VARIAVEIS[k].ano ? (v === null ? "—" : String(v)) : formatarNumero(v) + (v === null ? "" : sufixoUnidade(k))}</td></tr>`; }).join("");
+  const sub = grupoAtivo === "acessibilidade" ? descricaoAcess() : GRUPOS[grupoAtivo].label;
+  return `<div class="topo"><span class="kicker">Hexágono selecionado</span><button class="fechar" type="button" aria-label="Fechar">×</button></div>` +
+    `<div class="titulo">${row && row.abbrev_state ? row.abbrev_state + " · " : ""}H3 resolução ${res}</div>` +
+    `<div class="h3">H3 &nbsp;${hexId}</div><hr>` +
+    `<div class="grande">${formatarNumero(valor)}${valor === null || valor === undefined ? "" : `<small>${sufixoUnidade(variavelAtiva)}</small>`}</div>` +
+    `<div class="rotulo">${VARIAVEIS[variavelAtiva].label}</div>` +
+    `<div class="sub">${sub} · ano ${anoAtivo}</div><hr>` +
+    `<table class="pop-tab"><tbody>${linhas}</tbody></table>`;
 }
 
 let eventosHexRegistrados = false;
@@ -1123,7 +1105,7 @@ function adicionarCamadasHex() {
       const f = e.features[0];
       const state = map.getFeatureState({ source: "hex", sourceLayer: sourceLayerId(info.res), id: f.id });
       const hexId = f.properties.h3_address ?? f.id;
-      mostrarPopupHex(info.res, hexId, e.lngLat, htmlPopup(hexId, linhasPorRes[info.res]?.get(hexId), state.valor));
+      mostrarPopupHex(info.res, hexId, e.lngLat, htmlPopup(hexId, linhasPorRes[info.res]?.get(hexId), state.valor, info.res));
     });
 
     map.on("mouseenter", id, () => { map.getCanvas().style.cursor = "pointer"; });
@@ -1195,13 +1177,15 @@ function atualizarLegenda() {
   const cores = amostrarRampa(PALETAS[paletaAtiva].cores, numClassesAtivo);
   const varLabel = VARIAVEIS[variavelAtiva].label;
   if (!breaks) {
-    document.getElementById("legend-title").textContent = `${varLabel} (res. H3 ${res})`;
+    document.getElementById("legend-title").textContent = varLabel;
+    document.getElementById("legend-sub").textContent = `H3 · resolução ${res}`;
     document.getElementById("legend-ramp").innerHTML = "";
     document.getElementById("legend-labels").innerHTML = "<span>Sem dados desta variável nesta resolução</span>";
     return;
   }
 
-  document.getElementById("legend-title").textContent = `${varLabel} (res. H3 ${res})`;
+  document.getElementById("legend-title").textContent = varLabel;
+  document.getElementById("legend-sub").textContent = `H3 · resolução ${res}`;
   document.getElementById("legend-ramp").innerHTML = cores.map(c => `<div style="background:${c}"></div>`).join("");
   // cada valor fica alinhado à fronteira entre duas classes; se não couber (números
   // grandes, muitas classes), alguns valores do meio são omitidos — o primeiro e o
@@ -1303,6 +1287,51 @@ function preencherVariaveis() {
 function marcarGrupo() {
   caixaGrupos.querySelectorAll("button").forEach(b => b.setAttribute("aria-checked", String(b.dataset.grupo === grupoAtivo)));
 }
+// ---- tema Acessibilidade: seletores (modo, indicador, oportunidade/pessoa, tempo) → coluna do parquet
+const acessBox = document.getElementById("acess-box");
+const selModo = document.getElementById("acess-modo"), selTipo = document.getElementById("acess-tipo");
+const selAlvo = document.getElementById("acess-alvo"), selTempo = document.getElementById("acess-tempo");
+const opcoes = (sel, lista, atual) => { sel.innerHTML = lista.map(([v, t]) => `<option value="${v}"${String(v) === String(atual) ? " selected" : ""}>${t}</option>`).join(""); };
+function descricaoAcess() {
+  const t = ACESS_TIPOS[acessSel.tipo], alvo = t.alvos.find(a => a[0] === acessSel.alvo)[1];
+  return `${t.label}: ${alvo}${t.tempo ? ` · até ${acessSel.tempo} min` : ""}`;
+}
+function atualizarColunasAcess() {
+  const t = ACESS_TIPOS[acessSel.tipo];
+  const sufixo = `${acessSel.tipo}${acessSel.alvo}${t.tempo ? acessSel.tempo : ""}`;
+  for (const [modo, nome] of ACESS_MODOS) {
+    VARIAVEIS[`acess_${modo}`].coluna = `${modo}_${sufixo}`;
+    const alvo = t.alvos.find(x => x[0] === acessSel.alvo)[1], min = acessSel.tempo;
+    VARIAVEIS[`acess_${modo}`].label = (acessSel.tipo === "CMA" ? `${alvo} acessíveis em até ${min} min`
+      : acessSel.tipo === "CMP" ? `${alvo} que chegam em até ${min} min` : `Tempo até o mais próximo: ${alvo} (min)`) + ` · ${nome}`;
+  }
+}
+function montarSeletoresAcess() {
+  opcoes(selModo, ACESS_MODOS, "walk");
+  opcoes(selTipo, Object.entries(ACESS_TIPOS).map(([k, v]) => [k, v.label]), acessSel.tipo);
+  opcoes(selAlvo, ACESS_TIPOS[acessSel.tipo].alvos, acessSel.alvo);
+  opcoes(selTempo, ACESS_TEMPOS.map(m => [m, `${m} minutos`]), acessSel.tempo);
+  document.getElementById("acess-tempo-box").hidden = !ACESS_TIPOS[acessSel.tipo].tempo;
+  document.getElementById("acess-alvo-label").textContent = acessSel.tipo === "CMP" ? "Grupo de pessoas" : "Oportunidade";
+}
+function ajustarPainelTema() {
+  const ac = grupoAtivo === "acessibilidade";
+  acessBox.hidden = !ac;
+  document.getElementById("campo-variavel").hidden = ac;
+}
+function aoMudarAcess() {
+  atualizarColunasAcess();
+  carregarAno(anoAtivo);
+}
+selModo.addEventListener("change", () => escolherVariavel(`acess_${selModo.value}`));
+selTipo.addEventListener("change", () => {
+  acessSel.tipo = selTipo.value; acessSel.alvo = ACESS_TIPOS[acessSel.tipo].alvos[0][0];
+  montarSeletoresAcess(); aoMudarAcess();
+});
+selAlvo.addEventListener("change", () => { acessSel.alvo = selAlvo.value; aoMudarAcess(); });
+selTempo.addEventListener("change", () => { acessSel.tempo = parseInt(selTempo.value, 10); aoMudarAcess(); });
+atualizarColunasAcess(); montarSeletoresAcess();
+
 function escolherVariavel(chave) {
   variavelAtiva = chave;
   expressaoAtiva = chave;
@@ -1319,7 +1348,8 @@ Object.entries(GRUPOS).forEach(([g, info]) => {
     marcarGrupo();
     selectVariavel.innerHTML = "";
     variavelAtiva = null; preencherVariaveis(); // sem variável marcada: cai na primeira do tema
-    escolherVariavel(selectVariavel.value);
+    ajustarPainelTema();
+    escolherVariavel(g === "acessibilidade" ? `acess_${selModo.value}` : selectVariavel.value);
   });
   caixaGrupos.appendChild(b);
 });
