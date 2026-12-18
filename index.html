@@ -240,7 +240,7 @@
 <script type="module">
 import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
 
-console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v56", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
+console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v57", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
 
 // ==================================================================
 // CONFIGURAÇÃO
@@ -253,7 +253,8 @@ console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v56", "background: #21908d
 //   1) geometria_cens.pmtiles      → forma dos hexágonos (1 arquivo só,
 //      todas as resoluções e UFs; nunca muda por ano). URL: PMTILES_URL.
 //      PRECISA ter as camadas h3_r03, h3_r05, h3_r07 e h3_r09.
-//   2) rais_h3_unificada_acessibilidade.parquet → UM arquivo com TODAS as resoluções e anos.
+//   2) rais_h3_censurada_pop_res_3_5_7_9.parquet → emprego/saúde/educação/demografia, 4 resoluções e todos os anos;
+//   3) acessibilidade_h3_r09.parquet → acessibilidade (resolução 9, 20 cidades, ano 2019). Cada tema lê o seu arquivo.
 //      Colunas: h3_address, h3_res (3/5/7/9 — é por ela que o HTML separa as
 //      resoluções), ano, abbrev_state (UF), code_muni e name_muni (município),
 //      code_pop_unit e name_pop_unit (unidade populacional) e as colunas de valor
@@ -263,8 +264,11 @@ console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v56", "background: #21908d
 const BASE_URL = "https://s3-publico.ipea.gov.br/h3br"; // raiz; os 2 arquivos ficam na subpasta rais_setores/
 const PMTILES_URL = `${BASE_URL}/rais_setores/geometria_cens.pmtiles`; // arquivo (1)
 const DATA_BASE = `${BASE_URL}/rais_setores`; // pasta do parquet de atributos (ajuste aqui se o caminho mudar)
-const PARQUET_URL = `${DATA_BASE}/rais_h3_unificada_acessibilidade.parquet`; // arquivo (2) — nome remoto
-const PARQUET_VIRTUAL = "rais_h3_unificada_acessibilidade.parquet"; // nome com que fica registrado dentro do DuckDB
+const PARQUET_URL = `${DATA_BASE}/rais_h3_censurada_pop_res_3_5_7_9.parquet`; // arquivo (2): emprego, saúde, educação, demografia (4 resoluções, 2013–2023)
+const PARQUET_VIRTUAL = "rais_h3_censurada_pop_res_3_5_7_9.parquet"; // nome com que fica registrado dentro do DuckDB
+const ACESS_URL = `${DATA_BASE}/acessibilidade_h3_r09.parquet`; // arquivo (3): acessibilidade (só resolução 9, 20 cidades, ano 2019; sem UF nem unidade populacional)
+const ACESS_VIRTUAL = "acessibilidade_h3_r09.parquet";
+const ARQUIVOS = { rais: { url: PARQUET_URL, virtual: PARQUET_VIRTUAL }, acess: { url: ACESS_URL, virtual: ACESS_VIRTUAL } };
 const COLUNA_RES = "h3_res"; // coluna do parquet com a resolução H3 de cada linha (3, 5, 7 ou 9)
 const COLUNA_ANO = "ano";    // coluna do parquet com o ano
 const COLUNA_POP = "code_pop_unit"; // código da unidade populacional (name_pop_unit traz o nome)
@@ -280,7 +284,7 @@ const ANO_INICIAL = 2023;
 // Os parquets baixados ficam guardados no navegador (Cache API) e só são baixados de novo
 // quando este valor muda. >>> TROQUE-O SEMPRE QUE SUBSTITUIR OS PARQUETS NO SERVIDOR <<<
 // (senão quem já visitou continua vendo os dados antigos). Dica: ?semcache na URL ignora o cache.
-const VERSAO_DADOS = "2026-12-17";
+const VERSAO_DADOS = "2026-12-18";
 const ZOOM_INICIAL = 4;
 
 // Faixa de zoom de cada resolução. minzoom é INCLUSIVO e maxzoom EXCLUSIVO, então o
@@ -354,8 +358,7 @@ const VARIAVEIS = {
   // ---- Acessibilidade: a coluna (e o rótulo) destas duas entradas são montados pelos seletores
   // do tema — ver ACESS_* e atualizarColunasAcess(). "finito": Inf (nenhuma oportunidade alcançável) vira vazio.
   acess_walk:                { grupo: "acessibilidade", label: "", rotuloPopup: "A pé",      coluna: "walk_CMATT30",    finito: true },
-  acess_bicycle:             { grupo: "acessibilidade", label: "", rotuloPopup: "Bicicleta", coluna: "bicycle_CMATT30", finito: true },
-  acess_ano:                 { grupo: "acessibilidade", label: "Ano da acessibilidade", coluna: "ano_acessibilidade", ano: true }
+  acess_bicycle:             { grupo: "acessibilidade", label: "", rotuloPopup: "Bicicleta", coluna: "bicycle_CMATT30", finito: true }
 };
 const CHAVES = Object.keys(VARIAVEIS);
 
@@ -573,6 +576,11 @@ let breaksPorResolucao = {}; // { 3: [min,...,max], 5: [...], 7: [...], 9: [...]
 // prefixados com AND (ou string vazia), porque a query base sempre tem
 // um WHERE year = ... fixo (ver baseOrigem())
 function condicaoSQLArea() {
+  // acessibilidade: o parquet não tem UF nem unidade populacional; o município escolhido leva junto
+  // os da mesma unidade, cujos códigos vêm do parquet da RAIS (municipioSel.membrosIds)
+  if (grupoAtivo === "acessibilidade") {
+    return municipioSel ? `AND a.code_muni IN (${(municipioSel.membrosIds || [municipioSel.id]).map(Number).join(",")})` : "";
+  }
   // fragmentos "AND ..." sobre as colunas da subquery de baseOrigem(); o município já implica a UF
   if (municipioSel) { // o município escolhido leva junto os da mesma unidade populacional (se tiver uma)
     return municipioSel.pop != null
@@ -662,41 +670,45 @@ function baixarBytes(url) {
   return bytesPorUrl[url];
 }
 
-let parquetPronto = null; // promise — o parquet é baixado/registrado UMA vez (vale p/ todas as resoluções)
+const parquetsProntos = {};   // promise por arquivo ("rais" | "acess") — cada parquet é baixado/registrado UMA vez
 let colunasPorArquivo = {};   // { [nomeVirtual]: Set<colunas> }
+// o tema Acessibilidade lê o parquet próprio; os demais, o da RAIS
+const arquivoDoTema = () => grupoAtivo === "acessibilidade" ? "acess" : "rais";
 
 // Celular/pouca memória: em vez de baixar o parquet inteiro para a memória do navegador
 // (100+ MB, que costuma derrubar a aba), o DuckDB lê só os trechos que precisa por HTTP Range.
 // Exige que o servidor aceite Range; se não aceitar, volta sozinho ao download completo.
 const LEITURA_PARCIAL = matchMedia("(max-width: 700px)").matches || (navigator.deviceMemory && navigator.deviceMemory <= 4);
 
-function garantirParquet() {
-  if (!parquetPronto) {
-    parquetPronto = (async () => {
+function garantirParquet(chave = "rais") {
+  if (!parquetsProntos[chave]) {
+    const { url, virtual } = ARQUIVOS[chave];
+    parquetsProntos[chave] = (async () => {
       await duckPronto;
       let parcial = false;
       if (LEITURA_PARCIAL) {
         try {
-          await db.registerFileURL(PARQUET_VIRTUAL, PARQUET_URL, duckdb.DuckDBDataProtocol.HTTP, false);
-          await conn.query(`SELECT 1 FROM read_parquet('${PARQUET_VIRTUAL}') LIMIT 1`); // testa a leitura parcial
+          await db.registerFileURL(virtual, url, duckdb.DuckDBDataProtocol.HTTP, false);
+          await conn.query(`SELECT 1 FROM read_parquet('${virtual}') LIMIT 1`); // testa a leitura parcial
           parcial = true;
         } catch (err) {
           console.warn("Leitura parcial (HTTP Range) indisponível, baixando o arquivo inteiro:", err);
-          try { await db.dropFile(PARQUET_VIRTUAL); } catch { /* nada registrado */ }
+          try { await db.dropFile(virtual); } catch { /* nada registrado */ }
         }
       }
-      if (!parcial) await db.registerFileBuffer(PARQUET_VIRTUAL, await baixarBytes(PARQUET_URL));
+      if (!parcial) await db.registerFileBuffer(virtual, await baixarBytes(url));
       // guarda quais colunas o arquivo tem: se alguma variável de VARIAVEIS não existir
-      // nele, vira NULL em vez de quebrar. A coluna de resolução é obrigatória.
-      const desc = await conn.query(`DESCRIBE SELECT * FROM read_parquet('${PARQUET_VIRTUAL}')`);
-      colunasPorArquivo[PARQUET_VIRTUAL] = new Set(desc.toArray().map(r => r.column_name));
-      for (const obrigatoria of ["h3_address", COLUNA_ANO, COLUNA_RES, "abbrev_state", "code_muni", "name_muni"]) {
-        if (!colunasPorArquivo[PARQUET_VIRTUAL].has(obrigatoria)) throw new Error(`o parquet não tem a coluna "${obrigatoria}"`);
+      // nele, vira NULL em vez de quebrar.
+      const desc = await conn.query(`DESCRIBE SELECT * FROM read_parquet('${virtual}')`);
+      colunasPorArquivo[virtual] = new Set(desc.toArray().map(r => r.column_name));
+      const obrigatorias = chave === "rais" ? ["h3_address", COLUNA_ANO, COLUNA_RES, "abbrev_state", "code_muni", "name_muni"] : ["h3_address", COLUNA_ANO, COLUNA_RES, "code_muni"];
+      for (const obrigatoria of obrigatorias) {
+        if (!colunasPorArquivo[virtual].has(obrigatoria)) throw new Error(`o parquet ${virtual} não tem a coluna "${obrigatoria}"`);
       }
-      return PARQUET_VIRTUAL;
-    })().catch(err => { parquetPronto = null; throw err; });
+      return virtual;
+    })().catch(err => { delete parquetsProntos[chave]; throw err; });
   }
-  return parquetPronto;
+  return parquetsProntos[chave];
 }
 
 // LARGADA EM PARALELO: o motor DuckDB e o(s) parquet(s) da tela inicial começam a carregar
@@ -707,6 +719,7 @@ duckPronto.catch(() => {}); // o erro é mostrado por quem espera (carregarAno)
 // resoluções necessárias num zoom: a faixa visível + meio nível de antecedência
 // (a próxima já vai sendo carregada) e de sobra (voltar não rebaixa nada)
 function resolucoesPara(zoom) {
+  if (grupoAtivo === "acessibilidade") return RESOLUCOES.filter(i => i.res === 9); // o parquet de acessibilidade só tem a resolução 9
   return RESOLUCOES.filter(i => zoom >= i.minzoom - 0.5 && zoom < i.maxzoom + 0.5);
 }
 if (!LEITURA_PARCIAL) baixarBytes(PARQUET_URL).catch(() => {}); // o download do parquet também começa já (no celular ele é lido por partes)
@@ -722,13 +735,13 @@ if (!LEITURA_PARCIAL) baixarBytes(PARQUET_URL).catch(() => {}); // o download do
 const chavesDoTema = () => CHAVES.filter(k => VARIAVEIS[k].grupo === grupoAtivo);
 
 async function baseOrigem(resolucao, ano, chaves = chavesDoTema()) {
-  const nomeVirtual = await garantirParquet();
+  const nomeVirtual = await garantirParquet(arquivoDoTema());
   const condicao = condicaoSQLArea();
   // o filtro de ano fica no WHERE do nível externo: é ele que "abre" a
   // cláusula WHERE para o `AND ...` de condicaoSQLArea() encadear
   const origem = `
     FROM (
-      SELECT h3_address, "${COLUNA_ANO}" AS year, abbrev_state, CAST(code_muni AS BIGINT) AS code_muni, ${colunasPorArquivo[nomeVirtual].has(COLUNA_POP) ? `CAST("${COLUNA_POP}" AS VARCHAR)` : "CAST(NULL AS VARCHAR)"} AS code_pop_unit, ${chaves.map(k => colunasPorArquivo[nomeVirtual].has(VARIAVEIS[k].coluna) ? `${VARIAVEIS[k].inteiro ? `ROUND("${VARIAVEIS[k].coluna}", 0)` : VARIAVEIS[k].finito ? `CASE WHEN isfinite(CAST("${VARIAVEIS[k].coluna}" AS DOUBLE)) THEN CAST("${VARIAVEIS[k].coluna}" AS DOUBLE) END` : `"${VARIAVEIS[k].coluna}"`} AS ${k}` : `CAST(NULL AS DOUBLE) AS ${k}`).join(", ")}
+      SELECT h3_address, "${COLUNA_ANO}" AS year, ${colunasPorArquivo[nomeVirtual].has("abbrev_state") ? "abbrev_state" : "CAST(NULL AS VARCHAR)"} AS abbrev_state, CAST(code_muni AS BIGINT) AS code_muni, ${colunasPorArquivo[nomeVirtual].has(COLUNA_POP) ? `CAST("${COLUNA_POP}" AS VARCHAR)` : "CAST(NULL AS VARCHAR)"} AS code_pop_unit, ${chaves.map(k => colunasPorArquivo[nomeVirtual].has(VARIAVEIS[k].coluna) ? `${VARIAVEIS[k].inteiro ? `ROUND("${VARIAVEIS[k].coluna}", 0)` : VARIAVEIS[k].finito ? `CASE WHEN isfinite(CAST("${VARIAVEIS[k].coluna}" AS DOUBLE)) THEN CAST("${VARIAVEIS[k].coluna}" AS DOUBLE) END` : `"${VARIAVEIS[k].coluna}"`} AS ${k}` : `CAST(NULL AS DOUBLE) AS ${k}`).join(", ")}
       FROM read_parquet('${nomeVirtual}')
       WHERE CAST("${COLUNA_RES}" AS INTEGER) = ${resolucao}
     ) a
@@ -1084,18 +1097,20 @@ map.on("click", e => { // clique fora de qualquer hexágono fecha o cartão
 });
 
 // unidade do valor: o tempo mínimo (TMI) é em minutos
+const ehTMI = k => grupoAtivo === "acessibilidade" && acessSel.tipo === "TMI" && k.startsWith("acess_");
+const textoSemValor = k => ehTMI(k) ? "Sem acesso no horizonte" : "—"; // TMI infinito = nenhum destino dentro do limite de busca
 const sufixoUnidade = k => (grupoAtivo === "acessibilidade" && acessSel.tipo === "TMI" && k.startsWith("acess_") && !VARIAVEIS[k].ano) ? " min" : "";
 
 // conteúdo do cartão: UF e identificador do hexágono, o valor exibido (a variável pintada no
 // mapa) em destaque e, abaixo, só as variáveis do TEMA selecionado no menu
 function htmlPopup(hexId, row, valor, res) {
   const linhas = CHAVES.filter(k => VARIAVEIS[k].grupo === grupoAtivo)
-    .map(k => { const v = row ? num(row[k]) : null; return `<tr><th>${VARIAVEIS[k].rotuloPopup || VARIAVEIS[k].label}</th><td>${VARIAVEIS[k].ano ? (v === null ? "—" : String(v)) : formatarNumero(v) + (v === null ? "" : sufixoUnidade(k))}</td></tr>`; }).join("");
+    .map(k => { const v = row ? num(row[k]) : null; return `<tr><th>${VARIAVEIS[k].rotuloPopup || VARIAVEIS[k].label}</th><td>${v === null ? textoSemValor(k) : formatarNumero(v) + sufixoUnidade(k)}</td></tr>`; }).join("");
   const sub = grupoAtivo === "acessibilidade" ? descricaoAcess() : GRUPOS[grupoAtivo].label;
   return `<div class="topo"><span class="kicker">Hexágono selecionado</span><button class="fechar" type="button" aria-label="Fechar">×</button></div>` +
     `<div class="titulo">${row && row.abbrev_state ? row.abbrev_state + " · " : ""}H3 resolução ${res}</div>` +
     `<div class="h3">H3 &nbsp;${hexId}</div><hr>` +
-    `<div class="grande">${formatarNumero(valor)}${valor === null || valor === undefined ? "" : `<small>${sufixoUnidade(variavelAtiva)}</small>`}</div>` +
+    `<div class="grande">${valor === null || valor === undefined ? textoSemValor(variavelAtiva) : `${formatarNumero(valor)}<small>${sufixoUnidade(variavelAtiva)}</small>`}</div>` +
     `<div class="rotulo">${VARIAVEIS[variavelAtiva].label}</div>` +
     `<div class="sub">${sub} · ano ${anoAtivo}</div><hr>` +
     `<table class="pop-tab"><tbody>${linhas}</tbody></table>`;
@@ -1168,7 +1183,22 @@ function adicionarCamadasHex() {
   adicionarBairros();
   removerPontosDeOnibus();
   adicionarRotulos(); // fundos de imagem: nomes por cima dos hexágonos
+  aplicarFaixasZoom();
   desenharMunicipio(); // limite do município escolhido, por cima de tudo
+}
+
+// Acessibilidade só tem a resolução 9 (e poucas cidades): ela aparece de mais longe (zoom 8) e as
+// camadas das outras resoluções ficam escondidas, para não mostrarem hexágonos cinzas sem dado
+function aplicarFaixasZoom() {
+  const ac = grupoAtivo === "acessibilidade";
+  RESOLUCOES.forEach(i => {
+    const [mn, mx] = ac && i.res === 9 ? [8, i.maxzoom] : [i.minzoom, i.maxzoom];
+    [layerId(i.res), layerIdSel(i.res)].forEach(id => {
+      if (!map.getLayer(id)) return;
+      map.setLayerZoomRange(id, mn, mx);
+      map.setLayoutProperty(id, "visibility", ac && i.res !== 9 ? "none" : "visible");
+    });
+  });
 }
 
 map.on("load", async () => {
@@ -1194,6 +1224,7 @@ function formatarNumero(v) {
 function num(x) { return x === null || x === undefined ? null : Number(x); }
 
 function resolucaoVisivel() {
+  if (grupoAtivo === "acessibilidade") return 9;
   const z = map.getZoom();
   const encontrada = RESOLUCOES.find(info => z >= info.minzoom && z < info.maxzoom);
   return (encontrada || RESOLUCOES[RESOLUCOES.length - 1]).res;
@@ -1259,17 +1290,18 @@ function aplicarFiltroArea() {
 // Exportar CSV
 // ==================================================================
 async function exportarCSV() {
-  const resolucaoExport = parseInt(document.getElementById("export-resolucao").value, 10);
+  const resolucaoExport = grupoAtivo === "acessibilidade" ? 9 : parseInt(document.getElementById("export-resolucao").value, 10);
+  const colunasCsv = CHAVES.filter(k => (VARIAVEIS[k].grupo === "acessibilidade") === (grupoAtivo === "acessibilidade")); // só as colunas do arquivo do tema
   setStatus(`Gerando CSV (resolução ${resolucaoExport})…`, "loading");
   try {
-    const { origem } = await baseOrigem(resolucaoExport, anoAtivo, CHAVES);
+    const { origem } = await baseOrigem(resolucaoExport, anoAtivo, colunasCsv);
     const r = await conn.query(`
-      SELECT a.h3_address, ${CHAVES.map(k => `a.${k}`).join(", ")}, (${expressaoAtiva}) AS valor
+      SELECT a.h3_address, ${colunasCsv.map(k => `a.${k}`).join(", ")}, (${expressaoAtiva}) AS valor
       ${origem}
     `);
     const linhas = r.toArray();
-    const header = ["h3_address", ...CHAVES, "valor"].join(",");
-    const corpo = linhas.map(row => [row.h3_address, ...CHAVES.map(k => row[k]), row.valor].join(",")).join("\n");
+    const header = ["h3_address", ...colunasCsv, "valor"].join(",");
+    const corpo = linhas.map(row => [row.h3_address, ...colunasCsv.map(k => row[k]), row.valor].join(",")).join("\n");
     const blob = new Blob([header + "\n" + corpo], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -1293,6 +1325,37 @@ ANOS.forEach(ano => {
   if (ano === ANO_INICIAL) opt.selected = true;
   selectAno.appendChild(opt);
 });
+// Acessibilidade tem o(s) ano(s) do próprio parquet (hoje só 2019): o seletor troca de lista ao mudar de tema
+let anoRais = ANO_INICIAL;                  // último ano escolhido nos temas da RAIS
+let infoAcess = null;                       // { anos: [...], ids: Set(code_muni) } do parquet de acessibilidade
+function preencherAnos(lista, escolhido) {
+  selectAno.innerHTML = "";
+  lista.forEach(ano => {
+    const opt = document.createElement("option");
+    opt.value = ano; opt.textContent = ano; opt.selected = ano === escolhido;
+    selectAno.appendChild(opt);
+  });
+  anoAtivo = escolhido;
+}
+async function carregarInfoAcess() {
+  if (infoAcess) return infoAcess;
+  const virtual = await garantirParquet("acess");
+  const r = await conn.query(`SELECT DISTINCT CAST("${COLUNA_ANO}" AS INTEGER) AS ano, CAST(code_muni AS BIGINT) AS id FROM read_parquet('${virtual}')`);
+  const linhas = r.toArray();
+  return (infoAcess = { anos: [...new Set(linhas.map(l => Number(l.ano)))].sort((a, b) => a - b), ids: new Set(linhas.map(l => String(l.id))) });
+}
+async function ajustarAnosDoTema() {
+  if (grupoAtivo !== "acessibilidade") { preencherAnos(ANOS, anoRais); inputMunicipio.placeholder = PLACEHOLDER_BUSCA; if (!municipioSel) infoMunicipio(""); return; }
+  try {
+    const { anos, ids } = await carregarInfoAcess();
+    preencherAnos(anos, anos[anos.length - 1]);
+    inputMunicipio.placeholder = `Uma das ${ids.size} cidades (ex.: Goiânia)`;
+    if (municipioSel && !ids.has(municipioSel.id)) atualizarMunicipios(); // a cidade escolhida não tem acessibilidade
+    if (!municipioSel) infoMunicipio(`Acessibilidade: ${ids.size} cidades, ano ${anos.join(", ")}. Busque uma cidade ou aproxime o zoom (a partir do 8).`);
+  } catch (err) {
+    setStatus(`Não foi possível ler o parquet de acessibilidade (${err.message}).`, "erro");
+  }
+}
 selectAno.addEventListener("change", () => {
   anoAtivo = parseInt(selectAno.value, 10);
   carregarAno(anoAtivo);
@@ -1377,13 +1440,16 @@ Object.entries(GRUPOS).forEach(([g, info]) => {
   b.type = "button"; b.className = "grupo-card"; b.dataset.grupo = g;
   b.setAttribute("role", "radio");
   b.innerHTML = `${info.icone}<span>${info.label}</span>`;
-  b.addEventListener("click", () => {
+  b.addEventListener("click", async () => {
     if (g === grupoAtivo) return;
+    if (grupoAtivo !== "acessibilidade") anoRais = anoAtivo;
     grupoAtivo = g;
     marcarGrupo();
     selectVariavel.innerHTML = "";
     variavelAtiva = null; preencherVariaveis(); // sem variável marcada: cai na primeira do tema
     ajustarPainelTema();
+    aplicarFaixasZoom();
+    await ajustarAnosDoTema(); // ano e lista de cidades do arquivo do tema
     escolherVariavel(g === "acessibilidade" ? `acess_${selModo.value}` : selectVariavel.value);
   });
   caixaGrupos.appendChild(b);
@@ -1518,6 +1584,7 @@ selectEstado.addEventListener("change", () => {
 // CORS); se ela falhar, o filtro continua valendo, só sem zoom e sem limites.
 const IBGE_MALHA = "https://servicodados.ibge.gov.br/api/v3/malhas/municipios";
 const inputMunicipio = document.getElementById("municipio-busca");
+const PLACEHOLDER_BUSCA = inputMunicipio.placeholder;
 const listaMunicipio = document.getElementById("municipio-lista");
 const botaoLimparMunicipio = document.getElementById("municipio-limpar");
 let municipioGeo = null;    // GeoJSON do município escolhido (redesenhado a cada troca de fundo)
@@ -1596,6 +1663,7 @@ function buscarMunicipios(texto, max = 8) {
   const achados = [];
   for (const m of todosMunicipios) {
     if (uf && m.uf.toLowerCase() !== uf) continue;
+    if (grupoAtivo === "acessibilidade" && infoAcess && !infoAcess.ids.has(m.id)) continue; // só as cidades do parquet de acessibilidade
     let pt;
     if (m.chave === q) pt = 0;
     else if (m.chave.startsWith(q)) pt = 1;
@@ -1687,10 +1755,12 @@ async function escolherMunicipio(m) {
   regiaoAtiva = "todas"; estadoAtivo = "todos"; selectRegiao.value = "todas"; selectEstado.value = "todos";
   municipioAtivo = m.id; municipioSel = m;
   municipioGeo = null; desenharMunicipio(); infoMunicipio("");
+  let membros = [{ id: m.id, nome: m.nome, uf: m.uf }];
+  try { membros = await membrosDaUnidade(m); } catch (err) { console.warn("unidade populacional indisponível:", err); }
+  if (meu !== tokenMunicipio) return;
+  m.membrosIds = membros.map(x => Number(x.id)); // o parquet de acessibilidade não tem unidade populacional: filtra por estes códigos
   const carga = carregarAno(anoAtivo); // o filtro (município + unidade populacional) já vale na consulta SQL
   try {
-    const membros = await membrosDaUnidade(m);
-    if (meu !== tokenMunicipio) return;
     const outros = membros.filter(x => x.id !== m.id);
     infoMunicipio(m.pop == null
       ? "Este município não pertence a nenhuma unidade populacional: só ele é mostrado."
