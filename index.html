@@ -67,6 +67,8 @@
   #opp-menu li { padding: 9px 12px; border-radius: 8px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
   #opp-menu li:hover { background: #e3f1f1; }
   #opp-grupos li.ativo { background: #e3f1f1; font-weight: 700; }
+  #opp-grupos li.atual:not(.ativo) { font-weight: 700; color: var(--escuro); } /* grupo da variável escolhida */
+  #opp-grupos { border-right: none; } #opp-itens:not([hidden]) { border-left: 1px solid var(--linha); }
   #opp-grupos li .seta { color: #888; }
   #opp-itens li.sel { font-weight: 700; color: var(--escuro); }
   #opp-itens li.sel::after { content: "✓"; }
@@ -259,7 +261,7 @@
 <script type="module">
 import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
 
-console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v58", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
+console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v59", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
 
 // ==================================================================
 // CONFIGURAÇÃO
@@ -1455,20 +1457,24 @@ selTipo.addEventListener("change", () => {
 const menuOpp = document.getElementById("opp-menu"), listaGrupos = document.getElementById("opp-grupos"), listaItens = document.getElementById("opp-itens");
 const rotuloAlvo = cod => ACESS_TIPOS[acessSel.tipo].alvos.find(a => a[0] === cod)[1];
 function fecharMenuOpp() { menuOpp.hidden = true; btnAlvo.setAttribute("aria-expanded", "false"); }
+function posicionarMenuOpp() {
+  const r = btnAlvo.getBoundingClientRect(), larg = menuOpp.offsetWidth;
+  menuOpp.style.left = `${Math.max(8, Math.min(r.left, innerWidth - larg - 8))}px`; menuOpp.style.top = `${r.bottom + 6}px`;
+}
 function mostrarItensDoGrupo(i) {
   const grupos = ACESS_TIPOS[acessSel.tipo].grupos;
+  listaItens.hidden = false; // a aba lateral só aparece depois do clique num grupo
   [...listaGrupos.children].forEach((li, k) => li.classList.toggle("ativo", k === i));
   listaItens.innerHTML = grupos[i][1].map(c => `<li data-c="${c}" class="${c === acessSel.alvo ? "sel" : ""}"><span>${esc(rotuloAlvo(c))}</span></li>`).join("");
+  posicionarMenuOpp();
 }
 function escolherAlvo(cod) { acessSel.alvo = cod; btnAlvo.textContent = rotuloAlvo(cod); fecharMenuOpp(); aoMudarAcess(); }
 function abrirMenuOpp() {
   const grupos = ACESS_TIPOS[acessSel.tipo].grupos;
-  listaGrupos.innerHTML = grupos.map(([nome, itens]) => `<li><span>${esc(nome)}</span>${itens.length > 1 ? '<span class="seta">›</span>' : ""}</li>`).join("");
-  mostrarItensDoGrupo(Math.max(0, grupos.findIndex(g => g[1].includes(acessSel.alvo)))); // já abre no grupo da variável atual
-  const r = btnAlvo.getBoundingClientRect();
+  listaGrupos.innerHTML = grupos.map(([nome, itens]) => `<li class="${itens.includes(acessSel.alvo) ? "atual" : ""}"><span>${esc(nome)}</span>${itens.length > 1 ? '<span class="seta">›</span>' : ""}</li>`).join("");
+  listaItens.hidden = true; listaItens.innerHTML = ""; // abre só com os grupos; as variáveis aparecem ao clicar num deles
   menuOpp.hidden = false; btnAlvo.setAttribute("aria-expanded", "true");
-  const larg = menuOpp.offsetWidth;
-  menuOpp.style.left = `${Math.max(8, Math.min(r.left, innerWidth - larg - 8))}px`; menuOpp.style.top = `${r.bottom + 6}px`;
+  posicionarMenuOpp();
 }
 btnAlvo.addEventListener("click", () => menuOpp.hidden ? abrirMenuOpp() : fecharMenuOpp());
 listaGrupos.addEventListener("click", e => {
