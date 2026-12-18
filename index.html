@@ -17,13 +17,6 @@
   #map { position: absolute; top: 0; bottom: 0; width: 100%; }
   [hidden] { display: none !important; }
 
-  /* ---------- cabeçalho ---------- */
-  #topo { position: absolute; top: 0; left: 0; right: 0; height: 64px; z-index: 4; background: #fff; box-shadow: 0 1px 6px rgba(0,0,0,.15);
-    display: flex; align-items: center; justify-content: space-between; padding: 0 20px; box-sizing: border-box; }
-  #topo .marca { display: flex; align-items: center; gap: 12px; min-width: 0; }
-  #topo .marca svg { width: 38px; height: 38px; flex: none; }
-  #topo h1 { font-size: 20px; margin: 0; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #topo .selo { font-size: 12px; font-weight: 600; color: var(--escuro); background: #e3f1f1; border-radius: 999px; padding: 6px 12px; white-space: nowrap; }
   button.icone { width: 40px; height: 40px; padding: 0; display: flex; align-items: center; justify-content: center; background: #fff; color: #333;
     border: 1px solid #ccc; border-radius: 50%; cursor: pointer; flex: none; }
   button.icone:hover { background: #eef5f5; }
@@ -32,7 +25,7 @@
 
   /* ---------- painel vertical (esquerda): Tema → campos do tema ---------- */
   /* contêiner único: painel e avisos empilhados; o cartão do hexágono fica do lado direito */
-  #painel-flutuante { position: absolute; top: 78px; left: 20px; width: 300px; bottom: 20px; z-index: 3; display: flex; flex-direction: column; align-items: stretch; gap: 10px; pointer-events: none; }
+  #painel-flutuante { position: absolute; top: 20px; left: 20px; width: 300px; bottom: 20px; z-index: 3; display: flex; flex-direction: column; align-items: stretch; gap: 10px; pointer-events: none; }
   #painel-flutuante > * { pointer-events: auto; }
   #controls { box-sizing: border-box; flex: 0 1 auto; min-height: 0; overflow-y: auto; background: #fff; border-radius: 14px; box-shadow: var(--sombra); padding: 14px 18px 16px; font-size: 14px; }
   #avisos { display: flex; flex-wrap: wrap; gap: 8px; flex: none; }
@@ -41,7 +34,10 @@
   #avisos #status.loading { color: var(--verde); } #avisos #status.erro { color: #c0392b; }
   #controls.collapsed { display: none; }
   /* botão "Tema": sozinho no início; depois da escolha vira o tema escolhido (clicar reabre a lista) */
-  .tema-btn { width: 100%; display: flex; align-items: center; gap: 8px; padding: 9px 14px; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; color: #333;
+  .linha-tema { display: flex; align-items: center; gap: 8px; }
+  .linha-tema button.icone { width: 38px; height: 38px; }
+  #min-btn svg { transition: transform .15s; } #min-btn.min svg { transform: rotate(180deg); }
+  .tema-btn { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 9px 14px; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; color: #333;
     background: #fff; border: 1.5px solid #d5d5d5; border-radius: 999px; }
   .tema-btn i { margin-left: auto; font-style: normal; font-size: 11px; color: inherit; opacity: .7; }
   .tema-btn:hover { background: #f3f9f9; border-color: #9bb; }
@@ -95,7 +91,7 @@
   #export-btn:hover { background: #0b3a47; }
 
   /* ---------- configurações (engrenagem) ---------- */
-  #config-mapa { position: absolute; top: 72px; right: 16px; width: 300px; max-height: calc(100vh - 90px); overflow-y: auto; z-index: 6; box-sizing: border-box;
+  #config-mapa { position: absolute; top: 20px; left: 340px; width: 300px; max-height: calc(100vh - 40px); overflow-y: auto; z-index: 6; box-sizing: border-box;
     background: #fff; border-radius: 14px; box-shadow: var(--sombra); padding: 14px 16px 16px; font-size: 14px; }
   #config-mapa .titulo { font-weight: 700; margin-bottom: 4px; }
   #config-mapa label { margin-top: 12px; font-weight: 600; color: #333; font-size: 13px; }
@@ -111,7 +107,7 @@
   #config-mapa .fundos button.fundo-card[aria-checked="true"] { border-color: var(--verde); box-shadow: 0 0 0 1px var(--verde); font-weight: 700; }
 
   /* ---------- cartão do hexágono selecionado ---------- */
-  #cartao-hex { position: absolute; right: 20px; top: 78px; z-index: 4; width: 300px; max-height: calc(100vh - 78px - 140px); overflow-y: auto; box-sizing: border-box;
+  #cartao-hex { position: absolute; right: 20px; top: 20px; z-index: 4; width: 300px; max-height: calc(100vh - 160px); overflow-y: auto; box-sizing: border-box;
     background: #fff; border-radius: 14px; box-shadow: var(--sombra); padding: 16px 18px 14px; font-size: 14px; }
   #cartao-hex .topo { display: flex; justify-content: space-between; align-items: center; }
   #cartao-hex .kicker { font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: #777; }
@@ -143,15 +139,14 @@
   #config-mapa .sobre p { margin: 4px 0 6px; }
   #nota-sigilo summary { cursor: pointer; color: var(--escuro); font-weight: 600; }
 
-  #toggle-controls { position: absolute; top: 76px; left: 12px; z-index: 5; background: #fff; border: none; border-radius: 10px; box-shadow: var(--sombra);
+  #toggle-controls { position: absolute; top: 12px; left: 12px; z-index: 5; background: #fff; border: none; border-radius: 10px; box-shadow: var(--sombra);
     height: 40px; padding: 0 14px; font-size: 14px; font-weight: 600; cursor: pointer; display: none; align-items: center; justify-content: center; gap: 6px; }
 
   @media (max-width: 640px) {
-    #topo { padding: 0 12px; height: 56px; } #topo h1 { font-size: 16px; } #topo .selo { display: none; }
-    #painel-flutuante { top: 116px; left: 12px; right: 12px; width: auto; bottom: auto; }
-    #controls { max-height: calc(100vh - 150px); padding: 12px 14px; }
-    #toggle-controls { top: 68px; }
-    #config-mapa { top: 64px; right: 12px; left: 12px; width: auto; }
+    #painel-flutuante { top: 64px; left: 12px; right: 12px; width: auto; bottom: auto; }
+    #controls { max-height: calc(100vh - 100px); padding: 12px 14px; }
+    #toggle-controls { top: 12px; }
+    #config-mapa { top: 64px; right: 12px; left: 12px; width: auto; max-height: calc(100vh - 80px); }
     #opp-grupos { width: 38%; } #opp-itens { width: 62%; }
     /* celular: legenda na largura da tela e escondida enquanto os filtros estão abertos */
     #legend { left: 12px; right: 12px; bottom: 34px; width: auto; padding: 8px 12px; }
@@ -163,14 +158,7 @@
 </head>
 <body>
 
-<header id="topo">
-  <div class="marca">
-    <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M12 3l8 4.6v9.2L12 21.4 4 16.8V7.6z" fill="#0f4c5c"/><path d="M28 12l8 4.6v9.2L28 30.4l-8-4.6v-9.2z" fill="#21908d"/><path d="M14 22l8 4.6v9.2L14 40.4 6 35.8v-9.2z" fill="#5dc863" transform="translate(0 -6)"/></svg>
-    <h1>RAIS agregada em H3</h1>
-    <span class="selo">Vínculos, estabelecimentos e acessibilidade</span>
-  </div>
-  <button id="config-btn" class="icone" type="button" aria-expanded="false" aria-controls="config-mapa" aria-label="Configurações do mapa" title="Configurações do mapa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
-</header>
+
 
 <button id="toggle-controls" aria-label="Mostrar/ocultar filtros">☰</button>
 
@@ -179,7 +167,11 @@
 <!-- tudo que flutua sobre o mapa (barra, avisos e cartão lateral) fica num contêiner só, para nunca se sobrepor -->
 <div id="painel-flutuante">
 <div id="controls">
-  <button id="tema-btn" class="tema-btn" type="button" aria-expanded="false" aria-controls="grupo-opcoes"></button>
+  <div class="linha-tema">
+    <button id="config-btn" class="icone" type="button" aria-expanded="false" aria-controls="config-mapa" aria-label="Configurações do mapa" title="Configurações do mapa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+    <button id="tema-btn" class="tema-btn" type="button" aria-expanded="false" aria-controls="grupo-opcoes"></button>
+    <button id="min-btn" class="icone" type="button" aria-label="Minimizar painel" title="Minimizar painel" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg></button>
+  </div>
   <div id="grupo-opcoes" class="grupos" role="radiogroup" aria-label="Tema" hidden></div>
 
   <div class="campos" id="campos" hidden>
@@ -267,7 +259,7 @@
 <script type="module">
 import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
 
-console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v60", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
+console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v61", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
 
 // ==================================================================
 // CONFIGURAÇÃO
@@ -1409,16 +1401,21 @@ function preencherVariaveis() {
 // painel vertical: no início só o botão "Tema"; ao clicar, aparece a lista de temas; depois de escolher,
 // fica só o tema escolhido (clicar nele reabre a lista) e, abaixo, os campos daquele tema
 const temaBtn = document.getElementById("tema-btn"), camposEl = document.getElementById("campos");
-let temaEscolhido = false, escolhendoTema = false;
+let temaEscolhido = false, escolhendoTema = false, minimizado = false;
+const minBtn = document.getElementById("min-btn");
 function renderTema() {
   const g = GRUPOS[grupoAtivo];
   temaBtn.classList.toggle("escolhido", temaEscolhido);
   temaBtn.innerHTML = temaEscolhido ? `${g.icone}<span>${g.label}</span><i>▾</i>` : `<span>Tema</span><i>▾</i>`;
   temaBtn.setAttribute("aria-expanded", String(escolhendoTema));
-  caixaGrupos.hidden = !escolhendoTema;
-  camposEl.hidden = !temaEscolhido;
+  caixaGrupos.hidden = !escolhendoTema || minimizado;
+  camposEl.hidden = !temaEscolhido || minimizado;
+  minBtn.hidden = !(temaEscolhido || escolhendoTema);
+  minBtn.classList.toggle("min", minimizado);
+  minBtn.title = minBtn.ariaLabel = minimizado ? "Expandir painel" : "Minimizar painel";
 }
-temaBtn.addEventListener("click", () => { escolhendoTema = !escolhendoTema; renderTema(); });
+temaBtn.addEventListener("click", () => { minimizado = false; escolhendoTema = !escolhendoTema; renderTema(); });
+minBtn.addEventListener("click", () => { minimizado = !minimizado; fecharMenuOpp?.(); renderTema(); });
 function marcarGrupo() {
   caixaGrupos.querySelectorAll("button").forEach(b => b.setAttribute("aria-checked", String(b.dataset.grupo === grupoAtivo)));
 }
@@ -1523,7 +1520,7 @@ Object.entries(GRUPOS).forEach(([g, info]) => {
   b.setAttribute("role", "radio");
   b.innerHTML = `${info.icone}<span>${info.label}</span>`;
   b.addEventListener("click", async () => {
-    temaEscolhido = true; escolhendoTema = false;
+    temaEscolhido = true; escolhendoTema = false; minimizado = false;
     if (g === grupoAtivo) { renderTema(); return; }
     if (grupoAtivo !== "acessibilidade") anoRais = anoAtivo;
     grupoAtivo = g;
