@@ -55,7 +55,22 @@
   .campo label, #config-mapa label { font-size: 12px; color: var(--suave); font-weight: 400; margin: 0 0 2px; display: block; }
   .campo select { border: none; border-bottom: 1px solid transparent; background: transparent; font: inherit; font-size: 15px; font-weight: 700; color: var(--texto);
     padding: 2px 0; max-width: 250px; cursor: pointer; text-overflow: ellipsis; outline: none; }
-  #acess-tipo { max-width: 190px; } #acess-alvo { max-width: 230px; }
+  #acess-tipo { max-width: 190px; }
+  .campo button.seletor { border: none; border-bottom: 1px solid transparent; background: transparent; font: inherit; font-size: 15px; font-weight: 700; color: var(--texto);
+    padding: 2px 0; max-width: 230px; cursor: pointer; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .campo button.seletor::after { content: "▾"; margin-left: 8px; font-size: 11px; color: #555; }
+  .campo button.seletor:hover, .campo button.seletor[aria-expanded="true"] { border-bottom-color: var(--verde); }
+  #opp-menu { position: fixed; z-index: 8; display: flex; background: #fff; border-radius: 12px; box-shadow: var(--sombra); overflow: hidden; font-size: 14px; max-height: 340px; }
+  #opp-menu ul { list-style: none; margin: 0; padding: 6px; overflow-y: auto; }
+  #opp-grupos { width: 180px; border-right: 1px solid var(--linha); background: #fafafa; }
+  #opp-itens { width: 270px; }
+  #opp-menu li { padding: 9px 12px; border-radius: 8px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  #opp-menu li:hover { background: #e3f1f1; }
+  #opp-grupos li.ativo { background: #e3f1f1; font-weight: 700; }
+  #opp-grupos li .seta { color: #888; }
+  #opp-itens li.sel { font-weight: 700; color: var(--escuro); }
+  #opp-itens li.sel::after { content: "✓"; }
+  #opp-itens .vazio { color: #888; cursor: default; font-size: 13px; }
   .campo select:hover, .campo select:focus { border-bottom-color: var(--verde); }
   .campo select:disabled { color: #999; cursor: not-allowed; }
   .campo-busca { min-width: 230px; }
@@ -133,6 +148,7 @@
     #export-btn { margin-left: 0; width: 100%; }
     #toggle-controls { top: 68px; }
     #config-mapa { top: 64px; right: 12px; left: 12px; width: auto; }
+    #opp-grupos { width: 38%; } #opp-itens { width: 62%; }
     /* celular: legenda na largura da tela e escondida enquanto os filtros estão abertos */
     #legend { left: 12px; right: 12px; bottom: 34px; transform: none; width: auto; padding: 8px 12px; }
     #legend .labels { font-size: 12px; }
@@ -171,7 +187,7 @@
     <div id="acess-box" hidden>
       <div class="campo"><label for="acess-modo">Modo</label><select id="acess-modo"></select></div>
       <div class="campo"><label for="acess-tipo">Indicador</label><select id="acess-tipo"></select></div>
-      <div class="campo"><label for="acess-alvo" id="acess-alvo-label">Oportunidade</label><select id="acess-alvo"></select></div>
+      <div class="campo"><label for="acess-alvo" id="acess-alvo-label">Oportunidade</label><button id="acess-alvo" class="seletor" type="button" aria-haspopup="true" aria-expanded="false"></button></div>
       <div class="campo" id="acess-tempo-box"><label for="acess-tempo">Tempo</label><select id="acess-tempo"></select></div>
     </div>
 
@@ -225,6 +241,9 @@
 <!-- lista do autocomplete de município (fica fora da barra para não ser cortada por ela) -->
 <ul id="municipio-lista" role="listbox" hidden></ul>
 
+<!-- menu em duas colunas da Oportunidade: grupos à esquerda, aba lateral com as variáveis do grupo à direita -->
+<div id="opp-menu" hidden><ul id="opp-grupos"></ul><ul id="opp-itens"></ul></div>
+
 <div id="legend">
   <div class="title" id="legend-title"></div>
   <div class="sub" id="legend-sub"></div>
@@ -240,7 +259,7 @@
 <script type="module">
 import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
 
-console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v57", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
+console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v58", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
 
 // ==================================================================
 // CONFIGURAÇÃO
@@ -370,18 +389,22 @@ const ACESS_MODOS = [["walk", "A pé"], ["bicycle", "Bicicleta"]];
 const ACESS_TEMPOS = [15, 30, 45, 60];
 const ACESS_TIPOS = {
   CMA: { label: "Oportunidades alcançáveis (ativa)", curto: "Ativa · oportunidades", titulo: "acessíveis", tempo: true, alvos: [
-    ["TT", "Empregos (todos)"], ["TB", "Empregos de baixa escolaridade"], ["TM", "Empregos de média escolaridade"], ["TA", "Empregos de alta escolaridade"],
-    ["ST", "Saúde (todos os estabelecimentos)"], ["SB", "Saúde de baixa complexidade"], ["SM", "Saúde de média complexidade"], ["SA", "Saúde de alta complexidade"],
-    ["ET", "Escolas (todas)"], ["EI", "Escolas de ensino infantil"], ["EF", "Escolas de ensino fundamental"], ["EM", "Escolas de ensino médio"],
-    ["MT", "Matrículas (todos os níveis)"], ["MI", "Matrículas do ensino infantil"], ["MF", "Matrículas do ensino fundamental"], ["MM", "Matrículas do ensino médio"],
+    ["TT", "Empregos totais"], ["TB", "Empregos de baixa escolaridade"], ["TM", "Empregos de média escolaridade"], ["TA", "Empregos de alta escolaridade"],
+    ["ST", "Saúde total"], ["SB", "Saúde de baixa complexidade"], ["SM", "Saúde de média complexidade"], ["SA", "Saúde de alta complexidade"],
+    ["ET", "Escolas totais"], ["EI", "Escolas de ensino infantil"], ["EF", "Escolas de ensino fundamental"], ["EM", "Escolas de ensino médio"],
+    ["MT", "Matrículas totais"], ["MI", "Matrículas do ensino infantil"], ["MF", "Matrículas do ensino fundamental"], ["MM", "Matrículas do ensino médio"],
     ["CT", "CRAS"]] },
   CMP: { label: "Pessoas que chegam ao hexágono (passiva)", curto: "Passiva · pessoas", titulo: "que chegam", tempo: true, alvos: [
     ["PT", "População total"], ["PH", "Homens"], ["PM", "Mulheres"], ["PB", "População branca"], ["PA", "População amarela"], ["PI", "População indígena"], ["PN", "População negra"],
     ["P0005I", "0 a 5 anos"], ["P0614I", "6 a 14 anos"], ["P1518I", "15 a 18 anos"], ["P1924I", "19 a 24 anos"], ["P2539I", "25 a 39 anos"], ["P4069I", "40 a 69 anos"], ["P70I", "70 anos ou mais"]] },
   TMI: { label: "Tempo até a mais próxima (min)", curto: "Tempo mínimo", titulo: "tempo mínimo (min)", tempo: false, alvos: [
-    ["ST", "Saúde (todos os estabelecimentos)"], ["SB", "Saúde de baixa complexidade"], ["SM", "Saúde de média complexidade"], ["SA", "Saúde de alta complexidade"],
-    ["ET", "Escolas (todas)"], ["EI", "Escolas de ensino infantil"], ["EF", "Escolas de ensino fundamental"], ["EM", "Escolas de ensino médio"], ["CT", "CRAS"]] }
+    ["ST", "Saúde total"], ["SB", "Saúde de baixa complexidade"], ["SM", "Saúde de média complexidade"], ["SA", "Saúde de alta complexidade"],
+    ["ET", "Escolas totais"], ["EI", "Escolas de ensino infantil"], ["EF", "Escolas de ensino fundamental"], ["EM", "Escolas de ensino médio"], ["CT", "CRAS"]] }
 };
+// agrupamento do menu "Oportunidade": cada grupo abre uma aba lateral com as variáveis dele
+ACESS_TIPOS.CMA.grupos = [["Empregos", ["TT", "TB", "TM", "TA"]], ["Saúde", ["ST", "SB", "SM", "SA"]], ["Escolas", ["ET", "EI", "EF", "EM"]], ["Matrículas", ["MT", "MI", "MF", "MM"]], ["CRAS", ["CT"]]];
+ACESS_TIPOS.CMP.grupos = [["Total e sexo", ["PT", "PH", "PM"]], ["Cor ou raça", ["PB", "PA", "PI", "PN"]], ["Faixa etária", ["P0005I", "P0614I", "P1518I", "P1924I", "P2539I", "P4069I", "P70I"]]];
+ACESS_TIPOS.TMI.grupos = [["Saúde", ["ST", "SB", "SM", "SA"]], ["Escolas", ["ET", "EI", "EF", "EM"]], ["CRAS", ["CT"]]];
 const acessSel = { tipo: "CMA", alvo: "TT", tempo: 30 };
 const VARIAVEL_INICIAL = "n_firmas";
 
@@ -1381,7 +1404,7 @@ function marcarGrupo() {
 // ---- tema Acessibilidade: seletores (modo, indicador, oportunidade/pessoa, tempo) → coluna do parquet
 const acessBox = document.getElementById("acess-box");
 const selModo = document.getElementById("acess-modo"), selTipo = document.getElementById("acess-tipo");
-const selAlvo = document.getElementById("acess-alvo"), selTempo = document.getElementById("acess-tempo");
+const btnAlvo = document.getElementById("acess-alvo"), selTempo = document.getElementById("acess-tempo");
 const opcoes = (sel, lista, atual) => { sel.innerHTML = lista.map(([v, t]) => `<option value="${v}"${String(v) === String(atual) ? " selected" : ""}>${t}</option>`).join(""); };
 function descricaoAcess() {
   const t = ACESS_TIPOS[acessSel.tipo], alvo = t.alvos.find(a => a[0] === acessSel.alvo)[1];
@@ -1393,14 +1416,15 @@ function atualizarColunasAcess() {
   for (const [modo, nome] of ACESS_MODOS) {
     VARIAVEIS[`acess_${modo}`].coluna = `${modo}_${sufixo}`;
     const alvo = t.alvos.find(x => x[0] === acessSel.alvo)[1], min = acessSel.tempo;
-    VARIAVEIS[`acess_${modo}`].label = (acessSel.tipo === "CMA" ? `${alvo} acessíveis em até ${min} min`
-      : acessSel.tipo === "CMP" ? `${alvo} que chegam em até ${min} min` : `Tempo até o mais próximo: ${alvo} (min)`) + ` · ${nome}`;
+    VARIAVEIS[`acess_${modo}`].label = (acessSel.tipo === "CMA" ? `Acesso a ${alvo.charAt(0).toLowerCase() + alvo.slice(1)} em até ${min} min`
+      : acessSel.tipo === "CMP" ? `Pessoas que chegam em até ${min} min: ${alvo.charAt(0).toLowerCase() + alvo.slice(1)}` : `Tempo até o mais próximo: ${alvo.charAt(0).toLowerCase() + alvo.slice(1)} (min)`) + ` · ${nome}`;
   }
 }
 function montarSeletoresAcess() {
   opcoes(selModo, ACESS_MODOS, "walk");
   opcoes(selTipo, Object.entries(ACESS_TIPOS).map(([k, v]) => [k, v.curto]), acessSel.tipo);
-  opcoes(selAlvo, ACESS_TIPOS[acessSel.tipo].alvos, acessSel.alvo);
+  btnAlvo.textContent = rotuloAlvo(acessSel.alvo);
+  fecharMenuOpp();
   opcoes(selTempo, ACESS_TEMPOS.map(m => [m, `${m} minutos`]), acessSel.tempo);
   document.getElementById("acess-tempo-box").hidden = !ACESS_TIPOS[acessSel.tipo].tempo;
   document.getElementById("acess-alvo-label").textContent = acessSel.tipo === "CMP" ? "Grupo de pessoas" : "Oportunidade";
@@ -1426,9 +1450,39 @@ selTipo.addEventListener("change", () => {
   acessSel.tipo = selTipo.value; acessSel.alvo = ACESS_TIPOS[acessSel.tipo].alvos[0][0];
   montarSeletoresAcess(); aoMudarAcess();
 });
-selAlvo.addEventListener("change", () => { acessSel.alvo = selAlvo.value; aoMudarAcess(); });
+
+// ---- menu da Oportunidade em duas colunas: clicar num grupo abre, ao lado, as variáveis dele
+const menuOpp = document.getElementById("opp-menu"), listaGrupos = document.getElementById("opp-grupos"), listaItens = document.getElementById("opp-itens");
+const rotuloAlvo = cod => ACESS_TIPOS[acessSel.tipo].alvos.find(a => a[0] === cod)[1];
+function fecharMenuOpp() { menuOpp.hidden = true; btnAlvo.setAttribute("aria-expanded", "false"); }
+function mostrarItensDoGrupo(i) {
+  const grupos = ACESS_TIPOS[acessSel.tipo].grupos;
+  [...listaGrupos.children].forEach((li, k) => li.classList.toggle("ativo", k === i));
+  listaItens.innerHTML = grupos[i][1].map(c => `<li data-c="${c}" class="${c === acessSel.alvo ? "sel" : ""}"><span>${esc(rotuloAlvo(c))}</span></li>`).join("");
+}
+function escolherAlvo(cod) { acessSel.alvo = cod; btnAlvo.textContent = rotuloAlvo(cod); fecharMenuOpp(); aoMudarAcess(); }
+function abrirMenuOpp() {
+  const grupos = ACESS_TIPOS[acessSel.tipo].grupos;
+  listaGrupos.innerHTML = grupos.map(([nome, itens]) => `<li><span>${esc(nome)}</span>${itens.length > 1 ? '<span class="seta">›</span>' : ""}</li>`).join("");
+  mostrarItensDoGrupo(Math.max(0, grupos.findIndex(g => g[1].includes(acessSel.alvo)))); // já abre no grupo da variável atual
+  const r = btnAlvo.getBoundingClientRect();
+  menuOpp.hidden = false; btnAlvo.setAttribute("aria-expanded", "true");
+  const larg = menuOpp.offsetWidth;
+  menuOpp.style.left = `${Math.max(8, Math.min(r.left, innerWidth - larg - 8))}px`; menuOpp.style.top = `${r.bottom + 6}px`;
+}
+btnAlvo.addEventListener("click", () => menuOpp.hidden ? abrirMenuOpp() : fecharMenuOpp());
+listaGrupos.addEventListener("click", e => {
+  const li = e.target.closest("li"); if (!li) return;
+  const i = [...listaGrupos.children].indexOf(li), itens = ACESS_TIPOS[acessSel.tipo].grupos[i][1];
+  if (itens.length === 1) escolherAlvo(itens[0]); else mostrarItensDoGrupo(i); // grupo de um item só (ex.: CRAS) escolhe direto
+});
+listaItens.addEventListener("click", e => { const li = e.target.closest("li[data-c]"); if (li) escolherAlvo(li.dataset.c); });
+document.addEventListener("mousedown", e => { if (!menuOpp.hidden && !menuOpp.contains(e.target) && !btnAlvo.contains(e.target)) fecharMenuOpp(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") fecharMenuOpp(); });
+window.addEventListener("resize", fecharMenuOpp);
+document.getElementById("controls").addEventListener("scroll", fecharMenuOpp);
+atualizarColunasAcess(); montarSeletoresAcess(); // só depois do menu acima (usa as constantes dele)
 selTempo.addEventListener("change", () => { acessSel.tempo = parseInt(selTempo.value, 10); aoMudarAcess(); });
-atualizarColunasAcess(); montarSeletoresAcess();
 
 function escolherVariavel(chave) {
   variavelAtiva = chave;
