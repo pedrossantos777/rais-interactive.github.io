@@ -120,6 +120,13 @@
   #cartao-hex .grande small { font-size: 16px; font-weight: 700; }
   #cartao-hex .rotulo { font-weight: 700; margin-top: 4px; }
   #cartao-hex .sub { color: #555; margin-top: 6px; font-size: 13px; }
+  #cartao-hex details.mais { margin-top: 12px; border-top: 1px solid var(--linha); padding-top: 10px; }
+  #cartao-hex details.mais summary { cursor: pointer; color: var(--escuro); font-weight: 600; font-size: 13px; list-style: none; display: flex; justify-content: space-between; align-items: center; }
+  #cartao-hex details.mais summary::-webkit-details-marker { display: none; }
+  #cartao-hex details.mais summary::after { content: "▾"; font-size: 11px; transition: transform .15s; }
+  #cartao-hex details.mais[open] summary::after { transform: rotate(180deg); }
+  #cartao-hex details.mais summary:hover { text-decoration: underline; }
+  #cartao-hex details.mais .pop-tab { margin-top: 8px; }
   .pop-tab { border-collapse: collapse; width: 100%; font-size: 13px; }
   .pop-tab th, .pop-tab td { padding: 4px 0; border-bottom: 1px solid #eee; vertical-align: top; }
   .pop-tab th { text-align: left; font-weight: 400; color: #444; padding-right: 12px; }
@@ -263,7 +270,7 @@
 <script type="module">
 import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
 
-console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v63", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
+console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v64", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
 
 // ==================================================================
 // CONFIGURAÇÃO
@@ -1140,8 +1147,8 @@ function htmlPopup(hexId, row, valor, res) {
     `<div class="h3">H3 &nbsp;${hexId}</div><hr>` +
     `<div class="grande">${valor === null || valor === undefined ? textoSemValor(variavelAtiva) : `${formatarNumero(valor)}<small>${sufixoUnidade(variavelAtiva)}</small>`}</div>` +
     `<div class="rotulo">${VARIAVEIS[variavelAtiva].label}</div>` +
-    `<div class="sub">${sub} · ano ${anoAtivo}</div><hr>` +
-    `<table class="pop-tab"><tbody>${linhas}</tbody></table>`;
+    `<div class="sub">${sub} · ano ${anoAtivo}</div>` +
+    `<details class="mais"><summary>Ver todas as variáveis</summary><table class="pop-tab"><tbody>${linhas}</tbody></table></details>`;
 }
 
 let eventosHexRegistrados = false;
