@@ -151,8 +151,10 @@
     /* celular: legenda na largura da tela e escondida enquanto os filtros estão abertos */
     #legend { left: 12px; right: 12px; bottom: 34px; width: auto; padding: 8px 12px; }
     body:has(#controls:not(.collapsed)) #legend { visibility: hidden; pointer-events: none; }
+    /* com o cartão aberto, a legenda sobe para ficar logo acima dele (altura medida em JS) */
+    body:has(#cartao-hex:not([hidden])) #legend { bottom: calc(var(--cartao-h, 0px) + 24px); }
     /* cartão do hexágono vira um painel fixo na base da tela */
-    #cartao-hex { position: fixed; z-index: 5; left: 12px; right: 12px; top: auto; bottom: 12px; width: auto; max-height: 45vh; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+    #cartao-hex { position: fixed; z-index: 5; left: 12px; right: 12px; top: auto; bottom: 12px; width: auto; max-height: 38vh; overscroll-behavior: contain; }
   }
 </style>
 </head>
@@ -259,7 +261,7 @@
 <script type="module">
 import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
 
-console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v61", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
+console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v62", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
 
 // ==================================================================
 // CONFIGURAÇÃO
@@ -1100,8 +1102,9 @@ function limparDestaque() {
 // abre o cartão do hexágono clicado (à esquerda) e destaca o contorno dele; ao fechar o
 // cartão (× ou clique fora de um hexágono) o destaque some. Só há um cartão/destaque por vez.
 const cartaoHex = document.getElementById("cartao-hex");
+new ResizeObserver(() => document.documentElement.style.setProperty("--cartao-h", cartaoHex.hidden ? "0px" : `${cartaoHex.offsetHeight}px`)).observe(cartaoHex);
 function fecharCartao() {
-  cartaoHex.hidden = true; cartaoHex.innerHTML = "";
+  cartaoHex.hidden = true; cartaoHex.innerHTML = ""; document.documentElement.style.setProperty("--cartao-h", "0px");
   popupAtual = null; limparDestaque();
 }
 function mostrarPopupHex(res, hexId, lngLat, html) {
