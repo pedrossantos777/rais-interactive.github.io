@@ -30,35 +30,38 @@
   button.icone[aria-expanded="true"] { background: var(--escuro); color: #fff; border-color: var(--escuro); }
   button.icone svg { width: 20px; height: 20px; }
 
-  /* ---------- barra de filtros flutuante ---------- */
-  /* contêiner único: barra no topo, avisos logo abaixo e, no espaço que sobra, o cartão do hexágono à esquerda */
-  #painel-flutuante { position: absolute; top: 78px; left: 20px; right: 20px; bottom: 175px; z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 10px; pointer-events: none; }
+  /* ---------- painel vertical (esquerda): Tema → campos do tema ---------- */
+  /* contêiner único: painel e avisos empilhados; o cartão do hexágono fica do lado direito */
+  #painel-flutuante { position: absolute; top: 78px; left: 20px; width: 300px; bottom: 20px; z-index: 3; display: flex; flex-direction: column; align-items: stretch; gap: 10px; pointer-events: none; }
   #painel-flutuante > * { pointer-events: auto; }
-  #controls { width: min(1240px, 100%); box-sizing: border-box; flex: none; max-height: 60vh; overflow-y: auto;
-    background: #fff; border-radius: 14px; box-shadow: var(--sombra); padding: 12px 20px 14px; font-size: 14px; }
-  #avisos { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; flex: none; max-width: 100%; }
-  #avisos > div { background: #fff; border-radius: 999px; box-shadow: var(--sombra); padding: 6px 14px; font-size: 12px; color: #555; }
+  #controls { box-sizing: border-box; flex: 0 1 auto; min-height: 0; overflow-y: auto; background: #fff; border-radius: 14px; box-shadow: var(--sombra); padding: 14px 18px 16px; font-size: 14px; }
+  #avisos { display: flex; flex-wrap: wrap; gap: 8px; flex: none; }
+  #avisos > div { background: #fff; border-radius: 12px; box-shadow: var(--sombra); padding: 7px 12px; font-size: 12px; color: #555; line-height: 1.35; }
   #avisos > div:empty { display: none; }
   #avisos #status.loading { color: var(--verde); } #avisos #status.erro { color: #c0392b; }
-  #lateral { align-self: stretch; flex: 1; min-height: 0; display: flex; align-items: flex-start; justify-content: flex-start; pointer-events: none !important; }
-  #lateral > * { pointer-events: auto; }
   #controls.collapsed { display: none; }
-  .grupos { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--linha); }
-  #controls .grupos button.grupo-card { margin: 0; padding: 6px 14px 6px 10px; background: #fff; color: #444; font-size: 13px; font-weight: 600; cursor: pointer;
+  /* botão "Tema": sozinho no início; depois da escolha vira o tema escolhido (clicar reabre a lista) */
+  .tema-btn { width: 100%; display: flex; align-items: center; gap: 8px; padding: 9px 14px; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; color: #333;
+    background: #fff; border: 1.5px solid #d5d5d5; border-radius: 999px; }
+  .tema-btn i { margin-left: auto; font-style: normal; font-size: 11px; color: inherit; opacity: .7; }
+  .tema-btn:hover { background: #f3f9f9; border-color: #9bb; }
+  .tema-btn.escolhido { background: var(--escuro); border-color: var(--escuro); color: #fff; }
+  .tema-btn svg { width: 18px; height: 18px; }
+  .grupos { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  #controls .grupos button.grupo-card { margin: 0; padding: 6px 12px 6px 9px; background: #fff; color: #444; font-size: 13px; font-weight: 600; cursor: pointer;
     border: 1.5px solid #d5d5d5; border-radius: 999px; display: flex; flex-direction: row; align-items: center; gap: 6px; }
   #controls .grupos button.grupo-card:hover { background: #f3f9f9; border-color: #9bb; }
-  #controls .grupos button.grupo-card[aria-checked="true"] { background: var(--escuro); border-color: var(--escuro); color: #fff; }
+  #controls .grupos button.grupo-card[aria-checked="true"] { border-color: var(--escuro); box-shadow: 0 0 0 1px var(--escuro); color: var(--escuro); }
   .grupo-card svg { width: 17px; height: 17px; }
-  .campos { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 22px; }
+  .campos { display: flex; flex-direction: column; gap: 14px; margin-top: 16px; }
   #acess-box { display: contents; }
-  .campo { display: flex; flex-direction: column; min-width: 96px; }
+  .campo { display: flex; flex-direction: column; min-width: 0; }
   .campo label, #config-mapa label { font-size: 12px; color: var(--suave); font-weight: 400; margin: 0 0 2px; display: block; }
   .campo select { border: none; border-bottom: 1px solid transparent; background: transparent; font: inherit; font-size: 15px; font-weight: 700; color: var(--texto);
-    padding: 2px 0; max-width: 250px; cursor: pointer; text-overflow: ellipsis; outline: none; }
-  #acess-tipo { max-width: 190px; }
+    padding: 4px 0; width: 100%; cursor: pointer; text-overflow: ellipsis; outline: none; border-bottom-color: var(--linha); }
   .campo button.seletor { border: none; border-bottom: 1px solid transparent; background: transparent; font: inherit; font-size: 15px; font-weight: 700; color: var(--texto);
-    padding: 2px 0; max-width: 230px; cursor: pointer; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .campo button.seletor::after { content: "▾"; margin-left: 8px; font-size: 11px; color: #555; }
+    padding: 4px 0; width: 100%; border-bottom-color: var(--linha); cursor: pointer; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .campo button.seletor::after { content: "›"; float: right; font-size: 16px; line-height: 1; color: #555; }
   .campo button.seletor:hover, .campo button.seletor[aria-expanded="true"] { border-bottom-color: var(--verde); }
   #opp-menu { position: fixed; z-index: 8; display: flex; background: #fff; border-radius: 12px; box-shadow: var(--sombra); overflow: hidden; font-size: 14px; max-height: 340px; }
   #opp-menu ul { list-style: none; margin: 0; padding: 6px; overflow-y: auto; }
@@ -88,7 +91,7 @@
   #municipio-lista li.ativo, #municipio-lista li:hover { background: #e3f1f1; }
   #municipio-lista li.vazio { color: #777; cursor: default; }
   #municipio-lista li.vazio:hover { background: none; }
-  #export-btn { margin-left: auto; background: var(--escuro); color: #fff; border: none; border-radius: 10px; padding: 11px 18px; font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+  #export-btn { width: 100%; background: var(--escuro); color: #fff; border: none; border-radius: 10px; padding: 11px 18px; font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap; }
   #export-btn:hover { background: #0b3a47; }
 
   /* ---------- configurações (engrenagem) ---------- */
@@ -108,7 +111,7 @@
   #config-mapa .fundos button.fundo-card[aria-checked="true"] { border-color: var(--verde); box-shadow: 0 0 0 1px var(--verde); font-weight: 700; }
 
   /* ---------- cartão do hexágono selecionado ---------- */
-  #cartao-hex { width: 300px; max-height: 100%; overflow-y: auto; box-sizing: border-box;
+  #cartao-hex { position: absolute; right: 20px; top: 78px; z-index: 4; width: 300px; max-height: calc(100vh - 78px - 140px); overflow-y: auto; box-sizing: border-box;
     background: #fff; border-radius: 14px; box-shadow: var(--sombra); padding: 16px 18px 14px; font-size: 14px; }
   #cartao-hex .topo { display: flex; justify-content: space-between; align-items: center; }
   #cartao-hex .kicker { font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: #777; }
@@ -125,18 +128,19 @@
   .pop-tab th { text-align: left; font-weight: 400; color: #444; padding-right: 12px; }
   .pop-tab td { text-align: right; white-space: nowrap; font-weight: 600; font-variant-numeric: tabular-nums; }
 
-  /* ---------- legenda ---------- */
-  #legend { position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%); width: min(560px, calc(100vw - 40px)); box-sizing: border-box; z-index: 3;
-    background: #fff; padding: 12px 18px 12px; border-radius: 14px; box-shadow: var(--sombra); }
-  #legend .title { font-size: 15px; font-weight: 700; }
-  #legend .sub { font-size: 12px; color: #777; margin: 2px 0 8px; }
-  #legend .ramp { display: flex; width: 100%; height: 14px; border-radius: 3px; overflow: hidden; }
+  /* ---------- legenda (minimalista) ---------- */
+  #legend { position: absolute; bottom: 24px; left: 344px; width: min(520px, calc(100vw - 364px)); box-sizing: border-box; z-index: 3;
+    background: #fff; padding: 10px 14px 9px; border-radius: 12px; box-shadow: var(--sombra); }
+  #legend .titulo { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 7px; }
+  #legend .title { font-size: 14px; font-weight: 700; }
+  #legend .sub { font-size: 11px; color: #888; white-space: nowrap; }
+  #legend .ramp { display: flex; width: 100%; height: 10px; border-radius: 3px; overflow: hidden; }
   #legend .ramp > div { flex: 1; }
-  #legend .labels { position: relative; height: 1.6em; margin-top: 5px; font-size: 13px; color: #333; }
+  #legend .labels { position: relative; height: 1.5em; margin-top: 4px; font-size: 12px; color: #333; }
   #legend .labels span { white-space: nowrap; }
   #legend .labels span.rotulo { position: absolute; top: 0; }
-  #legend .nota { font-size: 11px; color: #888; margin-top: 4px; }
-  #nota-sigilo { font-size: 12px; color: #666; margin-top: 6px; line-height: 1.4; }
+  #config-mapa .sobre { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--linha); font-size: 12px; color: #555; line-height: 1.45; }
+  #config-mapa .sobre p { margin: 4px 0 6px; }
   #nota-sigilo summary { cursor: pointer; color: var(--escuro); font-weight: 600; }
 
   #toggle-controls { position: absolute; top: 76px; left: 12px; z-index: 5; background: #fff; border: none; border-radius: 10px; box-shadow: var(--sombra);
@@ -144,19 +148,16 @@
 
   @media (max-width: 640px) {
     #topo { padding: 0 12px; height: 56px; } #topo h1 { font-size: 16px; } #topo .selo { display: none; }
-    #painel-flutuante { top: 116px; left: 12px; right: 12px; bottom: auto; }
+    #painel-flutuante { top: 116px; left: 12px; right: 12px; width: auto; bottom: auto; }
     #controls { max-height: calc(100vh - 150px); padding: 12px 14px; }
-    .campos { gap: 10px 16px; } .campo { min-width: 120px; flex: 1 1 120px; } .campo select { max-width: 100%; }
-    #export-btn { margin-left: 0; width: 100%; }
     #toggle-controls { top: 68px; }
     #config-mapa { top: 64px; right: 12px; left: 12px; width: auto; }
     #opp-grupos { width: 38%; } #opp-itens { width: 62%; }
     /* celular: legenda na largura da tela e escondida enquanto os filtros estão abertos */
-    #legend { left: 12px; right: 12px; bottom: 34px; transform: none; width: auto; padding: 8px 12px; }
-    #legend .labels { font-size: 12px; }
+    #legend { left: 12px; right: 12px; bottom: 34px; width: auto; padding: 8px 12px; }
     body:has(#controls:not(.collapsed)) #legend { visibility: hidden; pointer-events: none; }
     /* cartão do hexágono vira um painel fixo na base da tela */
-    #cartao-hex { position: fixed; z-index: 5; left: 12px; right: 12px; bottom: 12px; width: auto; max-height: 45vh; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+    #cartao-hex { position: fixed; z-index: 5; left: 12px; right: 12px; top: auto; bottom: 12px; width: auto; max-height: 45vh; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
   }
 </style>
 </head>
@@ -178,9 +179,10 @@
 <!-- tudo que flutua sobre o mapa (barra, avisos e cartão lateral) fica num contêiner só, para nunca se sobrepor -->
 <div id="painel-flutuante">
 <div id="controls">
-  <div id="grupo-opcoes" class="grupos" role="radiogroup" aria-label="Tema"></div>
+  <button id="tema-btn" class="tema-btn" type="button" aria-expanded="false" aria-controls="grupo-opcoes"></button>
+  <div id="grupo-opcoes" class="grupos" role="radiogroup" aria-label="Tema" hidden></div>
 
-  <div class="campos">
+  <div class="campos" id="campos" hidden>
     <div class="campo" id="campo-variavel">
       <label for="variavel-select" id="variavel-label">Variável</label>
       <select id="variavel-select"></select>
@@ -203,14 +205,15 @@
         <button id="municipio-limpar" type="button" aria-label="Limpar município" hidden>×</button>
       </div>
     </div>
-    <button id="export-btn" type="button"title="Exportar os dados em CSV (resolução definida na engrenagem)">↓ CSV</button>
+    <button id="export-btn" type="button"title="Exportar os dados em CSV (resolução definida na engrenagem)">↓ Exportar CSV</button>
   </div>
 </div>
 
 <div id="avisos"><div id="municipio-info"></div><div id="status"></div></div>
 
-<div id="lateral"><aside id="cartao-hex" hidden></aside></div>
 </div>
+
+<aside id="cartao-hex" hidden></aside>
 
 <!-- engrenagem: classificação, classes, paleta, opacidade, bairros, fundo do mapa e resolução do CSV -->
 <div id="config-mapa" hidden>
@@ -238,6 +241,15 @@
 
   <label for="export-resolucao">Resolução do CSV exportado</label>
   <select id="export-resolucao"></select>
+
+  <div class="sobre">
+    <b>Sobre os dados</b>
+    <p>Hexágonos sem dado ficam transparentes. No tempo mínimo, hexágonos sem destino dentro do limite de busca também ficam sem cor.</p>
+    <details id="nota-sigilo">
+      <summary>Por que a soma pode diferir?</summary>
+      Para proteger informações sigilosas, aplicamos regras de proteção estatística aos empregos exibidos em cada hexágono (“Empregos na grade pública”). A acessibilidade (“Empregos acessíveis”) é calculada com os dados de emprego de acesso restrito. Por isso, a soma dos valores públicos dentro de uma área alcançável pode diferir do indicador, mesmo para o mesmo ano e tempo de viagem.
+    </details>
+  </div>
 </div>
 
 <!-- lista do autocomplete de município (fica fora da barra para não ser cortada por ela) -->
@@ -247,21 +259,15 @@
 <div id="opp-menu" hidden><ul id="opp-grupos"></ul><ul id="opp-itens"></ul></div>
 
 <div id="legend">
-  <div class="title" id="legend-title"></div>
-  <div class="sub" id="legend-sub"></div>
+  <div class="titulo"><span class="title" id="legend-title"></span><span class="sub" id="legend-sub"></span></div>
   <div class="ramp" id="legend-ramp"></div>
   <div class="labels" id="legend-labels"></div>
-  <div class="nota">Hexágonos sem dado ficam transparentes</div>
-  <details id="nota-sigilo" hidden>
-    <summary>Por que a soma pode diferir?</summary>
-    Para proteger informações sigilosas, aplicamos regras de proteção estatística aos empregos exibidos em cada hexágono (“Empregos na grade pública”). A acessibilidade (“Empregos acessíveis”) é calculada com os dados de emprego de acesso restrito. Por isso, a soma dos valores públicos dentro de uma área alcançável pode diferir do indicador, mesmo para o mesmo ano e tempo de viagem.
-  </details>
 </div>
 
 <script type="module">
 import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
 
-console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v59", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
+console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v60", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
 
 // ==================================================================
 // CONFIGURAÇÃO
@@ -939,7 +945,7 @@ const map = new maplibregl.Map({
   zoom: ZOOM_INICIAL
 });
 
-map.addControl(new maplibregl.NavigationControl(), "top-right");
+map.addControl(new maplibregl.NavigationControl(), "bottom-right");
 
 // exposto no window só para permitir depuração via Console do navegador
 // (script type="module" tem escopo próprio, não vaza pro escopo global)
@@ -1262,14 +1268,14 @@ function atualizarLegenda() {
   const varLabel = VARIAVEIS[variavelAtiva].label;
   if (!breaks) {
     document.getElementById("legend-title").textContent = varLabel;
-    document.getElementById("legend-sub").textContent = `H3 · resolução ${res}`;
+    document.getElementById("legend-sub").textContent = `H3 · res. ${res}`;
     document.getElementById("legend-ramp").innerHTML = "";
     document.getElementById("legend-labels").innerHTML = "<span>Sem dados desta variável nesta resolução</span>";
     return;
   }
 
   document.getElementById("legend-title").textContent = varLabel;
-  document.getElementById("legend-sub").textContent = `H3 · resolução ${res}`;
+  document.getElementById("legend-sub").textContent = `H3 · res. ${res}`;
   document.getElementById("legend-ramp").innerHTML = cores.map(c => `<div style="background:${c}"></div>`).join("");
   // cada valor fica alinhado à fronteira entre duas classes; se não couber (números
   // grandes, muitas classes), alguns valores do meio são omitidos — o primeiro e o
@@ -1400,6 +1406,19 @@ function preencherVariaveis() {
     selectVariavel.appendChild(opt);
   });
 }
+// painel vertical: no início só o botão "Tema"; ao clicar, aparece a lista de temas; depois de escolher,
+// fica só o tema escolhido (clicar nele reabre a lista) e, abaixo, os campos daquele tema
+const temaBtn = document.getElementById("tema-btn"), camposEl = document.getElementById("campos");
+let temaEscolhido = false, escolhendoTema = false;
+function renderTema() {
+  const g = GRUPOS[grupoAtivo];
+  temaBtn.classList.toggle("escolhido", temaEscolhido);
+  temaBtn.innerHTML = temaEscolhido ? `${g.icone}<span>${g.label}</span><i>▾</i>` : `<span>Tema</span><i>▾</i>`;
+  temaBtn.setAttribute("aria-expanded", String(escolhendoTema));
+  caixaGrupos.hidden = !escolhendoTema;
+  camposEl.hidden = !temaEscolhido;
+}
+temaBtn.addEventListener("click", () => { escolhendoTema = !escolhendoTema; renderTema(); });
 function marcarGrupo() {
   caixaGrupos.querySelectorAll("button").forEach(b => b.setAttribute("aria-checked", String(b.dataset.grupo === grupoAtivo)));
 }
@@ -1437,7 +1456,6 @@ function ajustarPainelTema() {
   document.getElementById("campo-variavel").hidden = ac;
   // Acessibilidade: só a busca por digitação (sem listas de Região/UF); a nota de sigilo aparece na legenda
   document.getElementById("campo-regiao").hidden = ac; document.getElementById("campo-uf").hidden = ac;
-  document.getElementById("nota-sigilo").hidden = !ac;
   if (ac && (regiaoAtiva !== "todas" || estadoAtivo !== "todos")) { // filtro de UF/região escondido não pode continuar valendo
     regiaoAtiva = "todas"; estadoAtivo = "todos"; selectRegiao.value = "todas"; selectEstado.value = "todos";
     if (!municipioSel) aplicarZoomEspacial();
@@ -1458,8 +1476,12 @@ const menuOpp = document.getElementById("opp-menu"), listaGrupos = document.getE
 const rotuloAlvo = cod => ACESS_TIPOS[acessSel.tipo].alvos.find(a => a[0] === cod)[1];
 function fecharMenuOpp() { menuOpp.hidden = true; btnAlvo.setAttribute("aria-expanded", "false"); }
 function posicionarMenuOpp() {
-  const r = btnAlvo.getBoundingClientRect(), larg = menuOpp.offsetWidth;
-  menuOpp.style.left = `${Math.max(8, Math.min(r.left, innerWidth - larg - 8))}px`; menuOpp.style.top = `${r.bottom + 6}px`;
+  const r = btnAlvo.getBoundingClientRect(), larg = menuOpp.offsetWidth, alt = menuOpp.offsetHeight;
+  if (innerWidth > 640) { // desktop: abre à direita do botão, sobre o mapa
+    menuOpp.style.left = `${Math.max(8, Math.min(r.right + 12, innerWidth - larg - 8))}px`; menuOpp.style.top = `${Math.max(8, Math.min(r.top - 8, innerHeight - alt - 8))}px`;
+  } else { // celular: logo abaixo do botão
+    menuOpp.style.left = `${Math.max(8, Math.min(r.left, innerWidth - larg - 8))}px`; menuOpp.style.top = `${Math.min(r.bottom + 6, innerHeight - alt - 8)}px`;
+  }
 }
 function mostrarItensDoGrupo(i) {
   const grupos = ACESS_TIPOS[acessSel.tipo].grupos;
@@ -1501,10 +1523,11 @@ Object.entries(GRUPOS).forEach(([g, info]) => {
   b.setAttribute("role", "radio");
   b.innerHTML = `${info.icone}<span>${info.label}</span>`;
   b.addEventListener("click", async () => {
-    if (g === grupoAtivo) return;
+    temaEscolhido = true; escolhendoTema = false;
+    if (g === grupoAtivo) { renderTema(); return; }
     if (grupoAtivo !== "acessibilidade") anoRais = anoAtivo;
     grupoAtivo = g;
-    marcarGrupo();
+    marcarGrupo(); renderTema();
     selectVariavel.innerHTML = "";
     variavelAtiva = null; preencherVariaveis(); // sem variável marcada: cai na primeira do tema
     ajustarPainelTema();
@@ -1514,7 +1537,7 @@ Object.entries(GRUPOS).forEach(([g, info]) => {
   });
   caixaGrupos.appendChild(b);
 });
-marcarGrupo();
+marcarGrupo(); renderTema();
 preencherVariaveis();
 selectVariavel.addEventListener("change", () => escolherVariavel(selectVariavel.value));
 
