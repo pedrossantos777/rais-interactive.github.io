@@ -33,6 +33,10 @@
   #avisos > div:empty { display: none; }
   #avisos #status.loading { color: var(--verde); } #avisos #status.erro { color: #c0392b; }
   #controls.collapsed { display: none; }
+  #idioma { align-self: flex-start; display: inline-flex; padding: 3px; background: #fff; border-radius: 999px; box-shadow: var(--sombra); }
+  #idioma button { border: none; background: transparent; font: inherit; font-size: 12px; font-weight: 700; letter-spacing: .04em; color: #666; padding: 4px 12px; border-radius: 999px; cursor: pointer; }
+  #idioma button:hover { color: var(--escuro); }
+  #idioma button[aria-pressed="true"] { background: var(--escuro); color: #fff; }
   /* botão "Tema": sozinho no início; depois da escolha vira o tema escolhido (clicar reabre a lista) */
   .linha-tema { display: flex; align-items: center; gap: 8px; }
   .linha-tema button.icone { width: 38px; height: 38px; }
@@ -177,6 +181,7 @@
 
 <!-- tudo que flutua sobre o mapa (barra, avisos e cartão lateral) fica num contêiner só, para nunca se sobrepor -->
 <div id="painel-flutuante">
+<div id="idioma" role="group" aria-label="Idioma / Language"><button type="button" data-lang="pt" aria-pressed="true">PT</button><button type="button" data-lang="en" aria-pressed="false">EN</button></div>
 <div id="controls">
   <div class="linha-tema">
     <button id="min-btn" class="icone" type="button" aria-label="Minimizar painel" title="Minimizar painel" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg></button>
@@ -270,7 +275,7 @@
 <script type="module">
 import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
 
-console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v65", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
+console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v66", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
 
 // ==================================================================
 // CONFIGURAÇÃO
@@ -419,7 +424,7 @@ ACESS_TIPOS.TMI.grupos = [["Saúde", ["ST", "SB", "SM", "SA"]], ["Escolas", ["ET
 const acessSel = { tipo: "CMA", alvo: "TT", tempo: 30 };
 const VARIAVEL_INICIAL = "n_firmas";
 
-const CLASSES_MIN = 4, CLASSES_MAX = 8, CLASSES_INICIAL = 5;
+const CLASSES_MIN = 4, CLASSES_MAX = 8, CLASSES_INICIAL = 6;
 
 // >>> FUNDOS DO MAPA. "Claro" e "Ruas" são mapas VETORIAIS do OpenFreeMap
 // (gratuito, sem chave de API): os hexágonos são inseridos logo ABAIXO da
@@ -547,6 +552,7 @@ function jenksBreaks(dadosOrdenados, numClasses) {
   if (amostra.length > 2000) {
     const passo = Math.ceil(amostra.length / 2000);
     amostra = amostra.filter((_, i) => i % passo === 0);
+    if (amostra[amostra.length - 1] !== dadosOrdenados[dadosOrdenados.length - 1]) amostra.push(dadosOrdenados[dadosOrdenados.length - 1]); // o máximo real precisa entrar
   }
   const n = amostra.length;
   if (n <= numClasses) return amostra.slice();
@@ -595,7 +601,7 @@ let anoAtivo = ANO_INICIAL;
 let variavelAtiva = VARIAVEL_INICIAL;
 let expressaoAtiva = VARIAVEL_INICIAL; // expressão SQL avaliada por hexágono (hoje, sempre a coluna da variável escolhida)
 let paletaAtiva = PALETA_INICIAL;
-let metodoAtivo = "quantis";
+let metodoAtivo = "jenks";
 let numClassesAtivo = CLASSES_INICIAL;
 let opacidadeAtiva = 0.85;
 let estadoAtivo = "todos";
@@ -832,11 +838,19 @@ async function calcularBreaks(resolucao, tokenRequisicao) {
     return Array.from({ length: numClassesAtivo + 1 }, (_, i) => Number(mn) + passo * i);
   }
 
-  // jenks — precisa dos valores brutos no JS (só filtra nulos a mais)
-  const r = await conn.query(`SELECT (${expressaoAtiva}) AS v ${origem} AND (${expressaoAtiva}) IS NOT NULL ORDER BY v`);
+  // jenks — o DuckDB devolve só uma amostra por ranking (1001 quantis, do mínimo ao máximo reais) quando a base é
+  // grande; com até 2000 valores vêm todos. Assim o JS não recebe milhões de linhas.
+  const N_AMOSTRA = 1000, probs = Array.from({ length: N_AMOSTRA + 1 }, (_, i) => i / N_AMOSTRA);
+  const c = await conn.query(`SELECT count(*) AS n, quantile_cont((${expressaoAtiva}), [${probs.join(",")}]) AS qs ${origem} AND (${expressaoAtiva}) IS NOT NULL`);
   if (tokenRequisicao !== requisicaoAtual) return null;
-  const valores = r.toArray().map(row => Number(row.v));
-  if (!valores.length) return null;
+  const { n, qs } = c.toArray()[0];
+  if (!Number(n)) return null;
+  let valores;
+  if (Number(n) <= 2000) {
+    const r = await conn.query(`SELECT (${expressaoAtiva}) AS v ${origem} AND (${expressaoAtiva}) IS NOT NULL ORDER BY v`);
+    if (tokenRequisicao !== requisicaoAtual) return null;
+    valores = r.toArray().map(row => Number(row.v));
+  } else valores = Array.from(qs).map(Number);
   return jenksBreaks(valores, numClassesAtivo);
 }
 
@@ -1248,8 +1262,8 @@ map.on("zoomend", garantirResolucoesNoZoom); // zoom perto de uma faixa nova →
 // ==================================================================
 // formato brasileiro: ponto separa os milhares (1.234.567) e vírgula as
 // casas decimais (0,37). Valor nulo/inválido vira "—".
-const FMT_BR = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
-const FMT_BR_PEQUENO = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 4 });
+let FMT_BR = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
+let FMT_BR_PEQUENO = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 4 });
 function formatarNumero(v) {
   if (v === null || v === undefined || Number.isNaN(Number(v))) return "—";
   v = Number(v);
@@ -1287,15 +1301,14 @@ function atualizarLegenda() {
   const caixa = document.getElementById("legend-labels");
   const textos = breaks.map(formatarNumero);
   const N = textos.length - 1, W = caixa.clientWidth || 400;
-  const caixaDe = i => { const w = textos[i].length * 7.6; const ini = i === 0 ? 0 : i === N ? W - w : (i / N) * W - w / 2; return [ini, ini + w]; };
-  const mostrar = textos.map(() => false);
-  let fim = -Infinity;
-  textos.forEach((_, i) => { const [a, b] = caixaDe(i); if (a >= fim + 8) { mostrar[i] = true; fim = b; } });
-  if (!mostrar[N]) {
-    const [a] = caixaDe(N);
-    for (let j = N - 1; j >= 0; j--) if (mostrar[j]) { if (caixaDe(j)[1] + 8 > a) mostrar[j] = false; break; }
-    mostrar[N] = true;
-  }
+  const ctx = (atualizarLegenda.ctx ||= document.createElement("canvas").getContext("2d"));
+  ctx.font = `${getComputedStyle(caixa).fontSize} ${getComputedStyle(caixa).fontFamily}`;
+  const larg = textos.map(t => ctx.measureText(t).width);
+  const caixaDe = i => { const w = larg[i]; const ini = i === 0 ? 0 : i === N ? W - w : (i / N) * W - w / 2; return [ini, ini + w]; };
+  // o primeiro e o último sempre aparecem; os do meio entram se couberem entre os vizinhos já escolhidos
+  const mostrar = textos.map((_, i) => i === 0 || i === N);
+  const cabe = i => { const [a, b] = caixaDe(i); return mostrar.every((m, j) => { if (!m) return true; const [c, d] = caixaDe(j); return b + 6 <= c || d + 6 <= a; }); };
+  for (let i = 1; i < N; i++) if (cabe(i)) mostrar[i] = true;
   caixa.innerHTML = textos.map((t, i) => !mostrar[i] ? "" :
     `<span class="rotulo" style="left:${(i / N) * 100}%; transform:translateX(${i === 0 ? 0 : i === N ? -100 : -50}%)">${t}</span>`).join("");
 }
@@ -1922,6 +1935,133 @@ botaoAlternar.addEventListener("click", () => {
 
 window.addEventListener("resize", aplicarLayoutResponsivo);
 aplicarLayoutResponsivo();
+
+// ==================================================================
+// Idioma (PT/EN): o texto em português é a "chave". Um tradutor de DOM troca os textos (e os atributos
+// placeholder/title/aria-label) quando o idioma é EN e restaura o original em PT, inclusive o que o código
+// criar depois (observador de mutações). Textos montados com números usam os padrões de PADROES_EN.
+// ==================================================================
+const EN = {
+  "Cidade e UF (ex.: Campinas SP)": "City and state (e.g., Campinas SP)", "Configurações do mapa": "Map settings",
+  "Exportar os dados em CSV (resolução definida na engrenagem)": "Export the data as CSV (resolution set in the gear menu)",
+  "Limpar município": "Clear municipality", "Minimizar painel": "Minimize panel", "Expandir painel": "Expand panel",
+  "Mostrar/ocultar filtros": "Show/hide filters", "Tema": "Theme", "Ano": "Year", "Estado (UF)": "State (UF)",
+  "Firmas e vínculos por hexágono H3 — Brasil": "Firms and jobs per H3 hexagon — Brazil", "Fundo do mapa": "Basemap",
+  "Hexágonos sem dado ficam transparentes. No tempo mínimo, hexágonos sem destino dentro do limite de busca também ficam sem cor.":
+    "Hexagons with no data are transparent. For minimum travel time, hexagons with no destination within the search limit are also left uncolored.",
+  "Indicador": "Indicator", "Intervalos iguais": "Equal intervals", "Modo": "Mode", "Mostrar nomes dos bairros": "Show neighborhood names",
+  "Município": "Municipality", "Método de classificação": "Classification method", "Número de classes": "Number of classes",
+  "Opacidade da camada:": "Layer opacity:", "Oportunidade": "Opportunity", "Grupo de pessoas": "Group of people", "Paleta de cores": "Color palette",
+  "Para proteger informações sigilosas, aplicamos regras de proteção estatística aos empregos exibidos em cada hexágono (“Empregos na grade pública”). A acessibilidade (“Empregos acessíveis”) é calculada com os dados de emprego de acesso restrito. Por isso, a soma dos valores públicos dentro de uma área alcançável pode diferir do indicador, mesmo para o mesmo ano e tempo de viagem.":
+    "To protect confidential information, we apply statistical protection rules to the jobs shown in each hexagon (“Jobs in the public grid”). Accessibility (“Accessible jobs”) is computed from the restricted-access employment data. As a result, the sum of the public values within a reachable area may differ from the indicator, even for the same year and travel time.",
+  "Por que a soma pode diferir?": "Why can the sum differ?", "Quantis": "Quantiles", "Região": "Region",
+  "Resolução do CSV exportado": "Exported CSV resolution", "Sobre os dados": "About the data", "Tempo": "Time", "Variável": "Variable",
+  "↓ Exportar CSV": "↓ Export CSV", "Fechar": "Close", "Hexágono selecionado": "Selected hexagon", "Ver todas as variáveis": "See all variables",
+  "Todas as regiões": "All regions", "Todos os estados": "All states", "Norte": "North", "Nordeste": "Northeast", "Centro-Oeste": "Central-West", "Sudeste": "Southeast", "Sul": "South",
+  "Claro": "Light", "Ruas": "Streets", "Satélite": "Satellite", "Azul": "Blue", "Verde": "Green", "Amarelo → Vermelho": "Yellow → Red", "Rosa / Violeta": "Pink / Violet",
+  "Divergente (Vermelho↔Azul)": "Diverging (Red↔Blue)",
+  "Emprego": "Employment", "Saúde": "Health", "Educação": "Education", "Demografia": "Demographics", "Acessibilidade": "Accessibility",
+  "Quantidade de firmas": "Number of firms", "Empregos na grade pública (T001)": "Jobs in the public grid (T001)",
+  "Firmas: Agropecuária e Mineração": "Firms: Agriculture and Mining", "Firmas: Indústria de Transformação": "Firms: Manufacturing",
+  "Firmas: Construção e Utilidades Públicas": "Firms: Construction and Utilities", "Firmas: Comércio Atacadista e Varejista": "Firms: Wholesale and Retail Trade",
+  "Firmas: Serviços ao Consumidor e Lazer": "Firms: Consumer and Leisure Services", "Firmas: Serviços Empresariais e de Conhecimento": "Firms: Business and Knowledge Services",
+  "Firmas: Serviços Públicos e Sociais": "Firms: Public and Social Services", "Firmas: Logística": "Firms: Logistics", "Renda": "Income",
+  "Saúde: total": "Health: total", "Saúde: alta complexidade": "Health: high complexity", "Saúde: baixa complexidade": "Health: low complexity", "Saúde: média complexidade": "Health: medium complexity",
+  "Escolas (total)": "Schools (total)", "Escolas de ensino médio": "High schools", "Escolas de ensino superior": "Higher-education institutions",
+  "Homens (nº de pessoas)": "Men (no. of people)", "Mulheres (nº de pessoas)": "Women (no. of people)",
+  "População negra (nº de pessoas)": "Black population (no. of people)", "População branca (nº de pessoas)": "White population (no. of people)",
+  "A pé": "Walking", "Bicicleta": "Bicycle",
+  "Oportunidades alcançáveis (ativa)": "Reachable opportunities (active)", "Pessoas que chegam ao hexágono (passiva)": "People who reach the hexagon (passive)",
+  "Tempo até a mais próxima (min)": "Time to nearest (min)", "Ativa · oportunidades": "Active · opportunities", "Passiva · pessoas": "Passive · people", "Tempo mínimo": "Minimum time",
+  "Empregos": "Jobs", "Escolas": "Schools", "Matrículas": "Enrollments", "CRAS": "CRAS",
+  "Empregos totais": "Total jobs", "Empregos de baixa escolaridade": "Low-education jobs", "Empregos de média escolaridade": "Medium-education jobs", "Empregos de alta escolaridade": "High-education jobs",
+  "Saúde total": "Total health facilities", "Saúde de baixa complexidade": "Low-complexity health", "Saúde de média complexidade": "Medium-complexity health", "Saúde de alta complexidade": "High-complexity health",
+  "Escolas totais": "Total schools", "Escolas de ensino infantil": "Early-childhood schools", "Escolas de ensino fundamental": "Primary schools",
+  "Matrículas totais": "Total enrollments", "Matrículas do ensino infantil": "Early-childhood enrollments", "Matrículas do ensino fundamental": "Primary-school enrollments", "Matrículas do ensino médio": "High-school enrollments",
+  "População total": "Total population", "Homens": "Men", "Mulheres": "Women", "População branca": "White population", "População amarela": "Asian population", "População indígena": "Indigenous population", "População negra": "Black population",
+  "0 a 5 anos": "0 to 5 years", "6 a 14 anos": "6 to 14 years", "15 a 18 anos": "15 to 18 years", "19 a 24 anos": "19 to 24 years", "25 a 39 anos": "25 to 39 years", "40 a 69 anos": "40 to 69 years", "70 anos ou mais": "70 years or older",
+  "Total e sexo": "Total and sex", "Cor ou raça": "Color or race", "Faixa etária": "Age group",
+  "Sem acesso no horizonte": "No access within range", "Sem dados desta variável nesta resolução": "No data for this variable at this resolution", "Sem dados desta variável": "No data for this variable",
+  "Carregando municípios…": "Loading municipalities…", "Nenhum município encontrado": "No municipality found", "Calculando classificação…": "Computing classification…",
+  "Carregando motor de consulta…": "Loading query engine…", "Este município não pertence a nenhuma unidade populacional: só ele é mostrado.": "This municipality does not belong to any population unit: only it is shown.",
+  "Leitura parcial (HTTP Range) indisponível, baixando o arquivo inteiro:": "Partial read (HTTP Range) unavailable, downloading the whole file:",
+  "acessíveis": "accessible", "que chegam": "arriving"
+};
+const PADROES_EN = [
+  [/^Acesso a (.+) em até (\d+) min · (.+)$/, (a, n, m) => `Access to ${tr(a)} within ${n} min · ${tr(m)}`],
+  [/^Pessoas que chegam em até (\d+) min: (.+) · (.+)$/, (n, a, m) => `People who arrive within ${n} min: ${tr(a)} · ${tr(m)}`],
+  [/^Tempo até o mais próximo: (.+) \(min\) · (.+)$/, (a, m) => `Time to the nearest: ${tr(a)} (min) · ${tr(m)}`],
+  [/^(Oportunidades alcançáveis \(ativa\)|Pessoas que chegam ao hexágono \(passiva\)|Tempo até a mais próxima \(min\)): (.+?)(?: · até (\d+) min)?$/, (t, a, n) => `${tr(t)}: ${tr(a)}${n ? ` · up to ${n} min` : ""}`],
+  [/^(\d+) minutos$/, n => `${n} minutes`], [/^Resolução (\d+)$/, n => `Resolution ${n}`], [/^(.*)H3 resolução (\d+)$/, (p, n) => `${p}H3 resolution ${n}`],
+  [/^Uma das (\d+) cidades \(ex\.: Goiânia\)$/, n => `One of the ${n} cities (e.g., Goiânia)`],
+  [/^Acessibilidade: (\d+) cidades, ano (.+)\. Busque uma cidade ou aproxime o zoom \(a partir do 8\)\.$/, (n, a) => `Accessibility: ${n} cities, year ${a}. Search for a city or zoom in (from zoom 8).`],
+  [/^Unidade populacional (.+): (\d+) municípios(?: \(além dele: (.+?)(?: e mais (\d+))?\))?\.$/, (u, n, o, mais) => `Population unit ${u}: ${n} municipalities${o ? ` (besides it: ${o}${mais ? ` and ${mais} more` : ""})` : ""}.`],
+  [/^Carregando dados de (\d+)…$/, a => `Loading ${a} data…`], [/^Carregando hexágonos \(resolução (\d+)\)…$/, r => `Loading hexagons (resolution ${r})…`],
+  [/^Gerando CSV \(resolução (\d+)\)…$/, r => `Generating CSV (resolution ${r})…`],
+  [/^Erro ao carregar (\d+): (.*)$/, (a, e) => `Error loading ${a}: ${e}`], [/^Erro ao carregar a resolução (\d+): (.*)$/, (r, e) => `Error loading resolution ${r}: ${e}`],
+  [/^Erro ao exportar: (.*)$/, e => `Export error: ${e}`], [/^Erro na classificação: (.*)$/, e => `Classification error: ${e}`],
+  [/^Erro ao iniciar o motor de consulta: (.*)$/, e => `Error starting the query engine: ${e}`],
+  [/^Não foi possível ler o parquet de acessibilidade \((.*)\)\.$/, e => `Could not read the accessibility parquet (${e}).`],
+  [/^Filtro aplicado, mas os limites não puderam ser carregados \((.*)\)\.$/, e => `Filter applied, but the boundaries could not be loaded (${e}).`],
+  [/^Lista indisponível \((.*)\)$/, e => `List unavailable (${e})`]
+];
+let idioma = "pt";
+const originais = new WeakMap(), originaisAttr = new WeakMap(); // nó/elemento → {pt, en}
+function tr(txt) { // traduz um trecho (ou devolve o próprio texto se não souber)
+  const t = txt.trim(); if (!t) return txt;
+  let r = EN[t];
+  if (r === undefined && /^[a-zà-ú]/.test(t)) { const k = t[0].toUpperCase() + t.slice(1); if (EN[k] !== undefined) r = EN[k][0].toLowerCase() + EN[k].slice(1); }
+  if (r === undefined) for (const [re, f] of PADROES_EN) { const m = t.match(re); if (m) { r = f(...m.slice(1)); break; } }
+  if (r === undefined && t.includes(" · ")) { const partes = t.split(" · "), out = partes.map(x => tr(x)); if (out.some((x, i) => x !== partes[i])) r = out.join(" · "); }
+  return r === undefined ? txt : txt.replace(t, r);
+}
+function traduzirNo(no) {
+  const cur = no.data, rec = originais.get(no);
+  if (idioma === "pt") { if (rec) { if (cur === rec.en) no.data = rec.pt; originais.delete(no); } return; }
+  if (rec && cur === rec.en) return;
+  const novo = tr(cur); if (novo !== cur) { originais.set(no, { pt: cur, en: novo }); no.data = novo; } else originais.delete(no);
+}
+const ATRIBUTOS = ["placeholder", "title", "aria-label"];
+function traduzirAttr(el, a) {
+  const v = el.getAttribute(a); if (v === null) return;
+  const mapa = originaisAttr.get(el) || {}, rec = mapa[a];
+  if (idioma === "pt") { if (rec) { if (v === rec.en) el.setAttribute(a, rec.pt); delete mapa[a]; } return; }
+  if (rec && v === rec.en) return;
+  const novo = tr(v); if (novo !== v) { mapa[a] = { pt: v, en: novo }; originaisAttr.set(el, mapa); el.setAttribute(a, novo); } else if (rec) delete mapa[a];
+}
+function traduzirArvore(raiz) {
+  if (raiz.nodeType === 3) { if (!raiz.parentElement?.closest("script,style")) traduzirNo(raiz); return; }
+  if (raiz.nodeType !== 1 || raiz.closest("script,style")) return;
+  const w = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  for (let n = raiz; n; n = w.nextNode()) {
+    if (n.nodeType === 3) { if (!n.parentElement?.closest("script,style")) traduzirNo(n); }
+    else for (const a of ATRIBUTOS) traduzirAttr(n, a);
+  }
+}
+const observadorIdioma = new MutationObserver(muts => {
+  for (const m of muts) {
+    if (m.type === "characterData") traduzirNo(m.target);
+    else if (m.type === "attributes") traduzirAttr(m.target, m.attributeName);
+    else m.addedNodes.forEach(traduzirArvore);
+  }
+});
+function definirIdioma(l) {
+  idioma = l === "en" ? "en" : "pt";
+  try { localStorage.setItem("idioma", idioma); } catch (e) {}
+  document.documentElement.lang = idioma === "en" ? "en" : "pt-BR";
+  const loc = idioma === "en" ? "en-US" : "pt-BR";
+  FMT_BR = new Intl.NumberFormat(loc, { maximumFractionDigits: 2 }); FMT_BR_PEQUENO = new Intl.NumberFormat(loc, { maximumFractionDigits: 4 });
+  document.querySelectorAll("#idioma button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.lang === idioma)));
+  observadorIdioma.disconnect();
+  traduzirArvore(document.body);
+  const t0 = document.querySelector("title"); if (t0) traduzirNo(t0.firstChild);
+  observadorIdioma.observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATRIBUTOS });
+  atualizarLegenda(); // formato dos números
+  if (!cartaoHex.hidden) fecharCartao(); // os números do cartão aberto ficariam no formato antigo
+}
+document.querySelectorAll("#idioma button").forEach(b => b.addEventListener("click", () => definirIdioma(b.dataset.lang)));
+{ let guardado = null; try { guardado = localStorage.getItem("idioma"); } catch (e) {}
+  if (guardado === "en") definirIdioma("en"); else observadorIdioma.observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATRIBUTOS }); }
 </script>
 
 </body>
