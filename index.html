@@ -275,7 +275,7 @@
 <script type="module">
 import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
 
-console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v66", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
+console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v67", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
 
 // ==================================================================
 // CONFIGURAÇÃO
@@ -774,14 +774,14 @@ if (!LEITURA_PARCIAL) baixarBytes(PARQUET_URL).catch(() => {}); // o download do
 // devolve vazio — ver baseOrigem — e a legenda avisa "Sem dados desta variável")
 const chavesDoTema = () => CHAVES.filter(k => VARIAVEIS[k].grupo === grupoAtivo);
 
-async function baseOrigem(resolucao, ano, chaves = chavesDoTema()) {
+async function baseOrigem(resolucao, ano, chaves = chavesDoTema(), comNomes = false) {
   const nomeVirtual = await garantirParquet(arquivoDoTema());
   const condicao = condicaoSQLArea();
   // o filtro de ano fica no WHERE do nível externo: é ele que "abre" a
   // cláusula WHERE para o `AND ...` de condicaoSQLArea() encadear
   const origem = `
     FROM (
-      SELECT h3_address, "${COLUNA_ANO}" AS year, ${colunasPorArquivo[nomeVirtual].has("abbrev_state") ? "abbrev_state" : "CAST(NULL AS VARCHAR)"} AS abbrev_state, CAST(code_muni AS BIGINT) AS code_muni, ${colunasPorArquivo[nomeVirtual].has(COLUNA_POP) ? `CAST("${COLUNA_POP}" AS VARCHAR)` : "CAST(NULL AS VARCHAR)"} AS code_pop_unit, ${chaves.map(k => colunasPorArquivo[nomeVirtual].has(VARIAVEIS[k].coluna) ? `${VARIAVEIS[k].inteiro ? `ROUND("${VARIAVEIS[k].coluna}", 0)` : VARIAVEIS[k].finito ? `CASE WHEN isfinite(CAST("${VARIAVEIS[k].coluna}" AS DOUBLE)) THEN CAST("${VARIAVEIS[k].coluna}" AS DOUBLE) END` : `"${VARIAVEIS[k].coluna}"`} AS ${k}` : `CAST(NULL AS DOUBLE) AS ${k}`).join(", ")}
+      SELECT h3_address, "${COLUNA_ANO}" AS year, ${colunasPorArquivo[nomeVirtual].has("abbrev_state") ? "abbrev_state" : "CAST(NULL AS VARCHAR)"} AS abbrev_state, CAST(code_muni AS BIGINT) AS code_muni, ${comNomes ? (colunasPorArquivo[nomeVirtual].has("name_muni") ? "name_muni," : "CAST(NULL AS VARCHAR) AS name_muni,") : ""} ${colunasPorArquivo[nomeVirtual].has(COLUNA_POP) ? `CAST("${COLUNA_POP}" AS VARCHAR)` : "CAST(NULL AS VARCHAR)"} AS code_pop_unit, ${chaves.map(k => colunasPorArquivo[nomeVirtual].has(VARIAVEIS[k].coluna) ? `${VARIAVEIS[k].inteiro ? `ROUND("${VARIAVEIS[k].coluna}", 0)` : VARIAVEIS[k].finito ? `CASE WHEN isfinite(CAST("${VARIAVEIS[k].coluna}" AS DOUBLE)) THEN CAST("${VARIAVEIS[k].coluna}" AS DOUBLE) END` : `"${VARIAVEIS[k].coluna}"`} AS ${k}` : `CAST(NULL AS DOUBLE) AS ${k}`).join(", ")}
       FROM read_parquet('${nomeVirtual}')
       WHERE CAST("${COLUNA_RES}" AS INTEGER) = ${resolucao}
     ) a
@@ -1337,19 +1337,22 @@ function aplicarFiltroArea() {
 // ==================================================================
 // Exportar CSV
 // ==================================================================
+// código IBGE (2 primeiros dígitos do município) → UF; o parquet de acessibilidade não tem a coluna de UF
+const UF_POR_COD = { 11:"RO",12:"AC",13:"AM",14:"RR",15:"PA",16:"AP",17:"TO",21:"MA",22:"PI",23:"CE",24:"RN",25:"PB",26:"PE",27:"AL",28:"SE",29:"BA",31:"MG",32:"ES",33:"RJ",35:"SP",41:"PR",42:"SC",43:"RS",50:"MS",51:"MT",52:"GO",53:"DF" };
+const celulaCsv = v => { if (v === null || v === undefined) return ""; const t = String(v); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
 async function exportarCSV() {
   const resolucaoExport = grupoAtivo === "acessibilidade" ? 9 : parseInt(document.getElementById("export-resolucao").value, 10);
   const colunasCsv = CHAVES.filter(k => (VARIAVEIS[k].grupo === "acessibilidade") === (grupoAtivo === "acessibilidade")); // só as colunas do arquivo do tema
   setStatus(`Gerando CSV (resolução ${resolucaoExport})…`, "loading");
   try {
-    const { origem } = await baseOrigem(resolucaoExport, anoAtivo, colunasCsv);
+    const { origem } = await baseOrigem(resolucaoExport, anoAtivo, colunasCsv, true);
     const r = await conn.query(`
-      SELECT a.h3_address, ${colunasCsv.map(k => `a.${k}`).join(", ")}, (${expressaoAtiva}) AS valor
+      SELECT a.h3_address, a.code_muni, a.name_muni, a.abbrev_state, ${colunasCsv.map(k => `a.${k}`).join(", ")}, (${expressaoAtiva}) AS valor
       ${origem}
     `);
     const linhas = r.toArray();
-    const header = ["h3_address", ...colunasCsv, "valor"].join(",");
-    const corpo = linhas.map(row => [row.h3_address, ...colunasCsv.map(k => row[k]), row.valor].join(",")).join("\n");
+    const header = ["h3_address", "code_muni", "municipio", "uf", ...colunasCsv, "valor"].join(",");
+    const corpo = linhas.map(row => [row.h3_address, row.code_muni, row.name_muni, row.abbrev_state || UF_POR_COD[String(row.code_muni).slice(0, 2)], ...colunasCsv.map(k => row[k]), row.valor].map(celulaCsv).join(",")).join("\n");
     const blob = new Blob([header + "\n" + corpo], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
