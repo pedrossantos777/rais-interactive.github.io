@@ -275,7 +275,7 @@
 <script type="module">
 import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
 
-console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v68", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
+console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v69", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
 
 // ==================================================================
 // CONFIGURAÇÃO
@@ -303,13 +303,15 @@ const PARQUET_URL = `${DATA_BASE}/rais_h3_censurada_pop_res_3_5_7_9.parquet`; //
 const PARQUET_VIRTUAL = "rais_h3_censurada_pop_res_3_5_7_9.parquet"; // nome com que fica registrado dentro do DuckDB
 const ACESS_URL = `${DATA_BASE}/acessibilidade_h3_r09.parquet`; // arquivo (3): acessibilidade (só resolução 9, 20 cidades, ano 2019; sem UF nem unidade populacional)
 const ACESS_VIRTUAL = "acessibilidade_h3_r09.parquet";
-const POP_URL = `${DATA_BASE}/populacao.parquet`; // arquivo (4): demografia (população por hexágono; sem h3_res, sem UF e sem unidade populacional)
-const POP_VIRTUAL = "populacao.parquet";
-const POP_RES = 9; // resolução do populacao.parquet: lida do próprio h3_address (2º caractere); o mapa usa só ela
+// arquivos (4) e (5): demografia, um por Censo (2022 e 2010). Sem h3_res, sem UF e sem unidade populacional; o Ano do painel escolhe o arquivo.
+// Sempre lidos por HTTP Range (só as colunas e trechos da consulta), em vez de baixar o arquivo inteiro.
+const POP_ARQUIVOS = { 2022: "pop22", 2010: "pop10" };
+const POP_RES = 9; // resolução desses arquivos: lida do próprio h3_address (2º caractere); o mapa usa só ela
 // malhas municipais do geobr (arquivo gerado por exportar_malhas_geobr.R): code_muni + geom (GeoJSON). Se não existir, usa a API do IBGE
 const MALHAS_URL = `${DATA_BASE}/municipios_geobr.parquet`;
 const MALHAS_VIRTUAL = "municipios_geobr.parquet";
-const ARQUIVOS = { rais: { url: PARQUET_URL, virtual: PARQUET_VIRTUAL }, acess: { url: ACESS_URL, virtual: ACESS_VIRTUAL }, pop: { url: POP_URL, virtual: POP_VIRTUAL },
+const ARQUIVOS = { rais: { url: PARQUET_URL, virtual: PARQUET_VIRTUAL }, acess: { url: ACESS_URL, virtual: ACESS_VIRTUAL }, pop22: { url: `${DATA_BASE}/populacao_2022.parquet`, virtual: "populacao_2022.parquet", parcial: true },
+  pop10: { url: `${DATA_BASE}/populacao_2010.parquet`, virtual: "populacao_2010.parquet", parcial: true },
   malhas: { url: MALHAS_URL, virtual: MALHAS_VIRTUAL, parcial: true } }; // "parcial": sempre lido por HTTP Range (só os municípios pedidos)
 const COLUNA_RES = "h3_res"; // coluna do parquet com a resolução H3 de cada linha (3, 5, 7 ou 9)
 const COLUNA_ANO = "ano";    // coluna do parquet com o ano
@@ -742,7 +744,7 @@ function baixarBytes(url) {
 const parquetsProntos = {};   // promise por arquivo ("rais" | "acess") — cada parquet é baixado/registrado UMA vez
 let colunasPorArquivo = {};   // { [nomeVirtual]: Set<colunas> }
 // o tema Acessibilidade lê o parquet próprio; os demais, o da RAIS
-const arquivoDoGrupo = g => g === "acessibilidade" ? "acess" : g === "demografia" ? "pop" : "rais";
+const arquivoDoGrupo = g => g === "acessibilidade" ? "acess" : g === "demografia" ? POP_ARQUIVOS[anoAtivo] || "pop22" : "rais";
 const arquivoDoTema = () => arquivoDoGrupo(grupoAtivo);
 const gradeUnica = () => grupoAtivo === "acessibilidade" || grupoAtivo === "demografia"; // arquivos só com a resolução 9 (mapa só a partir do zoom 8)
 
@@ -773,7 +775,7 @@ function garantirParquet(chave = "rais") {
       // nele, vira NULL em vez de quebrar.
       const desc = await conn.query(`DESCRIBE SELECT * FROM read_parquet('${virtual}')`);
       colunasPorArquivo[virtual] = new Set(desc.toArray().map(r => r.column_name));
-      const obrigatorias = { rais: ["h3_address", COLUNA_ANO, COLUNA_RES, "abbrev_state", "code_muni", "name_muni"], acess: ["h3_address", COLUNA_ANO, COLUNA_RES, "code_muni"], pop: ["h3_address", COLUNA_ANO, "code_muni"], malhas: ["code_muni", "geom"] }[chave];
+      const obrigatorias = { rais: ["h3_address", COLUNA_ANO, COLUNA_RES, "abbrev_state", "code_muni", "name_muni"], acess: ["h3_address", COLUNA_ANO, COLUNA_RES, "code_muni"], pop22: ["h3_address", "code_muni"], pop10: ["h3_address", "code_muni"], malhas: ["code_muni", "geom"] }[chave];
       for (const obrigatoria of obrigatorias) {
         if (!colunasPorArquivo[virtual].has(obrigatoria)) throw new Error(`o parquet ${virtual} não tem a coluna "${obrigatoria}"`);
       }
@@ -817,11 +819,11 @@ async function baseOrigem(resolucao, ano, chaves = chavesDoTema(), comNomes = fa
   // cláusula WHERE para o `AND ...` de condicaoSQLArea() encadear
   const origem = `
     FROM (
-      SELECT h3_address, "${COLUNA_ANO}" AS year, ${colunasPorArquivo[nomeVirtual].has("abbrev_state") ? "abbrev_state" : SQL_UF_POR_CODIGO} AS abbrev_state, CAST(code_muni AS BIGINT) AS code_muni, ${comNomes ? (colunasPorArquivo[nomeVirtual].has("name_muni") ? "name_muni," : "CAST(NULL AS VARCHAR) AS name_muni,") : ""} ${colunasPorArquivo[nomeVirtual].has(COLUNA_POP) ? `CAST("${COLUNA_POP}" AS VARCHAR)` : "CAST(NULL AS VARCHAR)"} AS code_pop_unit, ${chaves.map(k => colunasPorArquivo[nomeVirtual].has(VARIAVEIS[k].coluna) ? `${VARIAVEIS[k].inteiro ? `ROUND("${VARIAVEIS[k].coluna}", 0)` : VARIAVEIS[k].finito ? `CASE WHEN isfinite(CAST("${VARIAVEIS[k].coluna}" AS DOUBLE)) THEN CAST("${VARIAVEIS[k].coluna}" AS DOUBLE) END` : `"${VARIAVEIS[k].coluna}"`} AS ${k}` : `CAST(NULL AS DOUBLE) AS ${k}`).join(", ")}
+      SELECT h3_address, ${colunasPorArquivo[nomeVirtual].has(COLUNA_ANO) ? `"${COLUNA_ANO}"` : "CAST(NULL AS INTEGER)"} AS year, ${colunasPorArquivo[nomeVirtual].has("abbrev_state") ? "abbrev_state" : SQL_UF_POR_CODIGO} AS abbrev_state, CAST(code_muni AS BIGINT) AS code_muni, ${comNomes ? (colunasPorArquivo[nomeVirtual].has("name_muni") ? "name_muni," : "CAST(NULL AS VARCHAR) AS name_muni,") : ""} ${colunasPorArquivo[nomeVirtual].has(COLUNA_POP) ? `CAST("${COLUNA_POP}" AS VARCHAR)` : "CAST(NULL AS VARCHAR)"} AS code_pop_unit, ${chaves.map(k => colunasPorArquivo[nomeVirtual].has(VARIAVEIS[k].coluna) ? `${VARIAVEIS[k].inteiro ? `ROUND("${VARIAVEIS[k].coluna}", 0)` : VARIAVEIS[k].finito ? `CASE WHEN isfinite(CAST("${VARIAVEIS[k].coluna}" AS DOUBLE)) THEN CAST("${VARIAVEIS[k].coluna}" AS DOUBLE) END` : `"${VARIAVEIS[k].coluna}"`} AS ${k}` : `CAST(NULL AS DOUBLE) AS ${k}`).join(", ")}
       FROM read_parquet('${nomeVirtual}')
       WHERE ${colunasPorArquivo[nomeVirtual].has(COLUNA_RES) ? `CAST("${COLUNA_RES}" AS INTEGER)` : SQL_RES_DO_H3} = ${resolucao}
     ) a
-    WHERE a.year = ${ano}
+    WHERE ${grupoAtivo === "demografia" ? "TRUE" : `a.year = ${ano}`}
     ${condicao}
   `;
   return { origem, condicao };
@@ -1430,20 +1432,12 @@ async function carregarInfoAcess() {
   const linhas = r.toArray();
   return (infoAcess = { anos: [...new Set(linhas.map(l => Number(l.ano)))].sort((a, b) => a - b), ids: new Set(linhas.map(l => String(l.id))) });
 }
-async function carregarAnosPop() { // anos do populacao.parquet (+ confere que a resolução é a 9)
-  if (carregarAnosPop.v) return carregarAnosPop.v;
-  const virtual = await garantirParquet("pop");
-  const r = await conn.query(`SELECT DISTINCT CAST("${COLUNA_ANO}" AS INTEGER) AS ano, ${SQL_RES_DO_H3} AS res FROM read_parquet('${virtual}')`);
-  const linhas = r.toArray();
-  if (linhas.some(l => Number(l.res) !== POP_RES)) console.warn("populacao.parquet tem hexágonos fora da resolução", POP_RES);
-  return (carregarAnosPop.v = [...new Set(linhas.map(l => Number(l.ano)))].sort((a, b) => a - b));
-}
 async function ajustarAnosDoTema() {
   if (grupoAtivo === "demografia") {
     try {
-      const anos = await carregarAnosPop();
-      preencherAnos(anos, anos[anos.length - 1]); inputMunicipio.placeholder = PLACEHOLDER_BUSCA;
-      if (!municipioSel) infoMunicipio("Demografia: população por hexágono (resolução 9). Aproxime o zoom (a partir do 8) ou busque uma cidade.");
+      preencherAnos([2022, 2010], 2022); inputMunicipio.placeholder = PLACEHOLDER_BUSCA;
+      await garantirParquet(arquivoDoTema()); filtrarVariaveisDoArquivo();
+      if (!municipioSel) infoMunicipio("Demografia: Censo por hexágono (resolução 9). Aproxime o zoom (a partir do 8) ou busque uma cidade.");
     } catch (err) { setStatus(`Não foi possível ler o parquet de população (${err.message}).`, "erro"); }
     return;
   }
@@ -1458,8 +1452,13 @@ async function ajustarAnosDoTema() {
     setStatus(`Não foi possível ler o parquet de acessibilidade (${err.message}).`, "erro");
   }
 }
-selectAno.addEventListener("change", () => {
+function filtrarVariaveisDoArquivo() { // troca de Censo: mantém a variável se o novo arquivo tiver; senão vai para a primeira
+  const antes = variavelAtiva; preencherVariaveis();
+  if (!VARIAVEIS[antes] || ![...selectVariavel.options].some(o => o.value === antes)) escolherVariavel(selectVariavel.value);
+}
+selectAno.addEventListener("change", async () => {
   anoAtivo = parseInt(selectAno.value, 10);
+  if (grupoAtivo === "demografia") { try { await garantirParquet(arquivoDoTema()); filtrarVariaveisDoArquivo(); } catch (err) { setStatus(`Não foi possível ler o parquet de população (${err.message}).`, "erro"); return; } }
   carregarAno(anoAtivo);
 });
 
@@ -1470,7 +1469,8 @@ let grupoAtivo = VARIAVEIS[VARIAVEL_INICIAL].grupo;
 
 function preencherVariaveis() {
   selectVariavel.innerHTML = "";
-  chavesDoTema().forEach(k => {
+  const colunas = colunasPorArquivo[ARQUIVOS[arquivoDoTema()].virtual]; // arquivo já lido: esconde o que ele não tem (Censos diferentes)
+  chavesDoTema().filter(k => !colunas || grupoAtivo !== "demografia" || colunas.has(VARIAVEIS[k].coluna)).forEach(k => {
     const opt = document.createElement("option");
     opt.value = k; opt.textContent = VARIAVEIS[k].label;
     if (k === variavelAtiva) opt.selected = true;
@@ -2042,7 +2042,7 @@ const EN = {
   "População total": "Total population", "Homens": "Men", "Mulheres": "Women", "População branca": "White population", "População amarela": "Asian population", "População indígena": "Indigenous population", "População negra": "Black population",
   "0 a 5 anos": "0 to 5 years", "6 a 14 anos": "6 to 14 years", "15 a 18 anos": "15 to 18 years", "19 a 24 anos": "19 to 24 years", "25 a 39 anos": "25 to 39 years", "40 a 69 anos": "40 to 69 years", "70 anos ou mais": "70 years or older",
   "Total e sexo": "Total and sex", "Cor ou raça": "Color or race", "Faixa etária": "Age group",
-  "Sem acesso no horizonte": "No access within range", "Demografia: população por hexágono (resolução 9). Aproxime o zoom (a partir do 8) ou busque uma cidade.": "Demographics: population per hexagon (resolution 9). Zoom in (from zoom 8) or search for a city.", "Sem dados desta variável nesta resolução": "No data for this variable at this resolution", "Sem dados desta variável": "No data for this variable",
+  "Sem acesso no horizonte": "No access within range", "Demografia: Censo por hexágono (resolução 9). Aproxime o zoom (a partir do 8) ou busque uma cidade.": "Demographics: Census per hexagon (resolution 9). Zoom in (from zoom 8) or search for a city.", "Sem dados desta variável nesta resolução": "No data for this variable at this resolution", "Sem dados desta variável": "No data for this variable",
   "Carregando municípios…": "Loading municipalities…", "Nenhum município encontrado": "No municipality found", "Calculando classificação…": "Computing classification…",
   "Carregando motor de consulta…": "Loading query engine…", "Este município não pertence a nenhuma unidade populacional: só ele é mostrado.": "This municipality does not belong to any population unit: only it is shown.",
   "Leitura parcial (HTTP Range) indisponível, baixando o arquivo inteiro:": "Partial read (HTTP Range) unavailable, downloading the whole file:",
