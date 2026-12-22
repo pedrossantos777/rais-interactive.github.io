@@ -275,7 +275,7 @@
 <script type="module">
 import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
 
-console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v71", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
+console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v73", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
 
 // ==================================================================
 // CONFIGURAÇÃO
@@ -303,10 +303,9 @@ const PARQUET_URL = `${DATA_BASE}/rais_h3_censurada_pop_res_3_5_7_9.parquet`; //
 const PARQUET_VIRTUAL = "rais_h3_censurada_pop_res_3_5_7_9.parquet"; // nome com que fica registrado dentro do DuckDB
 const ACESS_URL = `${DATA_BASE}/acessibilidade_h3_r09.parquet`; // arquivo (3): acessibilidade (só resolução 9, 20 cidades, ano 2019; sem UF nem unidade populacional)
 const ACESS_VIRTUAL = "acessibilidade_h3_r09.parquet";
-// arquivos (4) e (5): demografia, um por Censo (2022 e 2010). Sem h3_res, sem UF e sem unidade populacional; o Ano do painel escolhe o arquivo.
+// arquivos (4) e (5): demografia, um por Censo (2022 e 2010), com h3_res (várias resoluções). Sem UF e sem unidade populacional; o Ano do painel escolhe o arquivo.
 // Sempre lidos por HTTP Range (só as colunas e trechos da consulta), em vez de baixar o arquivo inteiro.
 const POP_ARQUIVOS = { 2022: "pop22", 2010: "pop10" };
-const POP_RES = 9; // resolução desses arquivos: lida do próprio h3_address (2º caractere); o mapa usa só ela
 // malhas municipais do geobr (arquivo gerado por exportar_malhas_geobr.R): code_muni + geom (GeoJSON). Se não existir, usa a API do IBGE
 const MALHAS_URL = `${DATA_BASE}/municipios_geobr.parquet`;
 const MALHAS_VIRTUAL = "municipios_geobr.parquet";
@@ -746,7 +745,8 @@ let colunasPorArquivo = {};   // { [nomeVirtual]: Set<colunas> }
 // o tema Acessibilidade lê o parquet próprio; os demais, o da RAIS
 const arquivoDoGrupo = g => g === "acessibilidade" ? "acess" : g === "demografia" ? POP_ARQUIVOS[anoAtivo] || "pop22" : "rais";
 const arquivoDoTema = () => arquivoDoGrupo(grupoAtivo);
-const gradeUnica = () => grupoAtivo === "acessibilidade" || grupoAtivo === "demografia"; // arquivos só com a resolução 9 (mapa só a partir do zoom 8)
+const demografiaSemCidade = () => grupoAtivo === "demografia" && !municipioSel; // Demografia na resolução 9 só carrega com uma cidade escolhida (o Brasil inteiro nela é pesado demais)
+const gradeUnica = () => grupoAtivo === "acessibilidade"; // arquivo só com a resolução 9 (mapa só a partir do zoom 8)
 
 // Celular/pouca memória: em vez de baixar o parquet inteiro para a memória do navegador
 // (100+ MB, que costuma derrubar a aba), o DuckDB lê só os trechos que precisa por HTTP Range.
@@ -793,8 +793,8 @@ duckPronto.catch(() => {}); // o erro é mostrado por quem espera (carregarAno)
 // resoluções necessárias num zoom: a faixa visível + meio nível de antecedência
 // (a próxima já vai sendo carregada) e de sobra (voltar não rebaixa nada)
 function resolucoesPara(zoom) {
-  if (gradeUnica()) return RESOLUCOES.filter(i => i.res === 9); // os parquets de acessibilidade e de população só têm a resolução 9
-  return RESOLUCOES.filter(i => zoom >= i.minzoom - 0.5 && zoom < i.maxzoom + 0.5);
+  if (gradeUnica()) return RESOLUCOES.filter(i => i.res === 9); // o parquet de acessibilidade só tem a resolução 9
+  return RESOLUCOES.filter(i => zoom >= i.minzoom - 0.5 && zoom < i.maxzoom + 0.5 && !(i.res === 9 && demografiaSemCidade()));
 }
 if (!LEITURA_PARCIAL) baixarBytes(PARQUET_URL).catch(() => {}); // o download do parquet também começa já (no celular ele é lido por partes)
 
@@ -957,6 +957,7 @@ const linhasPorRes = {}; // { [resolução]: Map(h3_address → linha com todas 
 
 async function carregarAno(ano) {
   const token = ++requisicaoAtual;
+  aplicarFaixasZoom(); // Demografia sem cidade: camadas escondidas
   setStatus(`Carregando dados de ${ano}…`, "loading");
   try {
     await garantirParquet(arquivoDoTema());
@@ -1309,7 +1310,7 @@ function aplicarFaixasZoom() {
     [layerId(i.res), layerIdSel(i.res)].forEach(id => {
       if (!map.getLayer(id)) return;
       map.setLayerZoomRange(id, mn, mx);
-      map.setLayoutProperty(id, "visibility", ac && i.res !== 9 ? "none" : "visible");
+      map.setLayoutProperty(id, "visibility", (ac && i.res !== 9) || (i.res === 9 && demografiaSemCidade()) ? "none" : "visible");
     });
   });
 }
@@ -1463,7 +1464,7 @@ async function ajustarAnosDoTema() {
     try {
       preencherAnos([2022, 2010], 2022); inputMunicipio.placeholder = PLACEHOLDER_BUSCA;
       await garantirParquet(arquivoDoTema()); filtrarVariaveisDoArquivo();
-      if (!municipioSel) infoMunicipio("Demografia: Censo por hexágono (resolução 9). Aproxime o zoom (a partir do 8) ou busque uma cidade.");
+      if (!municipioSel) infoMunicipio("Demografia: o detalhe por hexágono (resolução 9, zoom a partir de 11) aparece depois que você busca uma cidade.");
     } catch (err) { setStatus(`Não foi possível ler o parquet de população (${err.message}).`, "erro"); }
     return;
   }
@@ -1553,12 +1554,12 @@ function montarSeletoresAcess() {
   document.getElementById("acess-alvo-label").textContent = acessSel.tipo === "CMP" ? "Grupo de pessoas" : "Oportunidade";
 }
 function ajustarPainelTema() {
-  const ac = grupoAtivo === "acessibilidade";
+  const ac = grupoAtivo === "acessibilidade", soCidade = ac;
   acessBox.hidden = !ac;
   document.getElementById("campo-variavel").hidden = ac;
   // Acessibilidade: só a busca por digitação (sem listas de Região/UF); a nota de sigilo aparece na legenda
-  document.getElementById("campo-regiao").hidden = ac; document.getElementById("campo-uf").hidden = ac;
-  if (ac && (regiaoAtiva !== "todas" || estadoAtivo !== "todos")) { // filtro de UF/região escondido não pode continuar valendo
+  document.getElementById("campo-regiao").hidden = soCidade; document.getElementById("campo-uf").hidden = soCidade;
+  if (soCidade && (regiaoAtiva !== "todas" || estadoAtivo !== "todos")) { // filtro de UF/região escondido não pode continuar valendo
     regiaoAtiva = "todas"; estadoAtivo = "todos"; selectRegiao.value = "todas"; selectEstado.value = "todos";
     if (!municipioSel) aplicarZoomEspacial();
   }
@@ -2068,7 +2069,7 @@ const EN = {
   "População total": "Total population", "Homens": "Men", "Mulheres": "Women", "População branca": "White population", "População amarela": "Asian population", "População indígena": "Indigenous population", "População negra": "Black population",
   "0 a 5 anos": "0 to 5 years", "6 a 14 anos": "6 to 14 years", "15 a 18 anos": "15 to 18 years", "19 a 24 anos": "19 to 24 years", "25 a 39 anos": "25 to 39 years", "40 a 69 anos": "40 to 69 years", "70 anos ou mais": "70 years or older",
   "Total e sexo": "Total and sex", "Cor ou raça": "Color or race", "Faixa etária": "Age group",
-  "Sem acesso no horizonte": "No access within range", "Demografia: Censo por hexágono (resolução 9). Aproxime o zoom (a partir do 8) ou busque uma cidade.": "Demographics: Census per hexagon (resolution 9). Zoom in (from zoom 8) or search for a city.", "Sem dados desta variável nesta resolução": "No data for this variable at this resolution", "Sem dados desta variável": "No data for this variable",
+  "Sem acesso no horizonte": "No access within range", "Demografia: o detalhe por hexágono (resolução 9, zoom a partir de 11) aparece depois que você busca uma cidade.": "Demographics: hexagon detail (resolution 9, zoom 11 and above) appears once you search for a city.", "Sem dados desta variável nesta resolução": "No data for this variable at this resolution", "Sem dados desta variável": "No data for this variable",
   "Carregando municípios…": "Loading municipalities…", "Nenhum município encontrado": "No municipality found", "Calculando classificação…": "Computing classification…",
   "Carregando motor de consulta…": "Loading query engine…", "Este município não pertence a nenhuma unidade populacional: só ele é mostrado.": "This municipality does not belong to any population unit: only it is shown.",
   "Leitura parcial (HTTP Range) indisponível, baixando o arquivo inteiro:": "Partial read (HTTP Range) unavailable, downloading the whole file:",
