@@ -275,7 +275,7 @@
 <script type="module">
 import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
 
-console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v73", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
+console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v74", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
 
 // ==================================================================
 // CONFIGURAÇÃO
@@ -649,7 +649,8 @@ let breaksPorResolucao = {}; // { 3: [min,...,max], 5: [...], 7: [...], 9: [...]
 function condicaoSQLArea() {
   // acessibilidade: o parquet não tem UF nem unidade populacional; o município escolhido leva junto
   // os da mesma unidade, cujos códigos vêm do parquet da RAIS (municipioSel.membrosIds)
-  if (municipioSel && gradeUnica()) return `AND a.code_muni IN (${(municipioSel.membrosIds || [municipioSel.id]).map(Number).join(",")})`;
+  // acessibilidade e população: o arquivo não tem unidade populacional, então filtra pelos municípios dela (códigos vindos da RAIS)
+  if (municipioSel && arquivoDoTema() !== "rais") return `AND a.code_muni IN (${(municipioSel.membrosIds || [municipioSel.id]).map(Number).join(",")})`;
   if (grupoAtivo === "acessibilidade") return "";
   // fragmentos "AND ..." sobre as colunas da subquery de baseOrigem(); o município já implica a UF
   if (municipioSel) { // o município escolhido leva junto os da mesma unidade populacional (se tiver uma)
@@ -1353,7 +1354,7 @@ function atualizarLegenda() {
     document.getElementById("legend-title").textContent = varLabel;
     document.getElementById("legend-sub").textContent = `H3 · res. ${res}`;
     document.getElementById("legend-ramp").innerHTML = "";
-    document.getElementById("legend-labels").innerHTML = "<span>Sem dados desta variável nesta resolução</span>";
+    document.getElementById("legend-labels").innerHTML = `<span>${res === 9 && demografiaSemCidade() ? "Resolução 9: busque uma cidade para ver os hexágonos" : "Sem dados desta variável nesta resolução"}</span>`;
     return;
   }
 
@@ -2069,7 +2070,7 @@ const EN = {
   "População total": "Total population", "Homens": "Men", "Mulheres": "Women", "População branca": "White population", "População amarela": "Asian population", "População indígena": "Indigenous population", "População negra": "Black population",
   "0 a 5 anos": "0 to 5 years", "6 a 14 anos": "6 to 14 years", "15 a 18 anos": "15 to 18 years", "19 a 24 anos": "19 to 24 years", "25 a 39 anos": "25 to 39 years", "40 a 69 anos": "40 to 69 years", "70 anos ou mais": "70 years or older",
   "Total e sexo": "Total and sex", "Cor ou raça": "Color or race", "Faixa etária": "Age group",
-  "Sem acesso no horizonte": "No access within range", "Demografia: o detalhe por hexágono (resolução 9, zoom a partir de 11) aparece depois que você busca uma cidade.": "Demographics: hexagon detail (resolution 9, zoom 11 and above) appears once you search for a city.", "Sem dados desta variável nesta resolução": "No data for this variable at this resolution", "Sem dados desta variável": "No data for this variable",
+  "Sem acesso no horizonte": "No access within range", "Resolução 9: busque uma cidade para ver os hexágonos": "Resolution 9: search for a city to see the hexagons", "Demografia: o detalhe por hexágono (resolução 9, zoom a partir de 11) aparece depois que você busca uma cidade.": "Demographics: hexagon detail (resolution 9, zoom 11 and above) appears once you search for a city.", "Sem dados desta variável nesta resolução": "No data for this variable at this resolution", "Sem dados desta variável": "No data for this variable",
   "Carregando municípios…": "Loading municipalities…", "Nenhum município encontrado": "No municipality found", "Calculando classificação…": "Computing classification…",
   "Carregando motor de consulta…": "Loading query engine…", "Este município não pertence a nenhuma unidade populacional: só ele é mostrado.": "This municipality does not belong to any population unit: only it is shown.",
   "Leitura parcial (HTTP Range) indisponível, baixando o arquivo inteiro:": "Partial read (HTTP Range) unavailable, downloading the whole file:",
