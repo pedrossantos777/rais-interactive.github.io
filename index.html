@@ -275,7 +275,7 @@
 <script type="module">
 import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
 
-console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v69", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
+console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v70", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
 
 // ==================================================================
 // CONFIGURAÇÃO
@@ -835,21 +835,28 @@ async function aplicarAtributos(resolucao, ano, tokenRequisicao) {
 
   if (tokenRequisicao !== requisicaoAtual) return;
 
-  const result = await conn.query(`
-    SELECT a.h3_address, a.abbrev_state, ${chavesDoTema().map(k => `a.${k}`).join(", ")}, (${expressaoAtiva}) AS valor
-    ${origem}
-  `);
+  const result = await conn.query(`SELECT a.h3_address, (${expressaoAtiva}) AS valor ${origem}`); // só o que pinta o mapa
   if (tokenRequisicao !== requisicaoAtual) return;
 
   map.removeFeatureState({ source: "hex", sourceLayer });
-  // com ~20 variáveis por hexágono, guardar tudo no feature-state ficaria pesado: ele só leva
-  // o "valor" (o que pinta o mapa); as demais variáveis ficam nesta tabela, lida no clique (popup)
-  const linhas = new Map();
-  for (const row of result.toArray()) {
-    linhas.set(row.h3_address, row);
-    map.setFeatureState({ source: "hex", sourceLayer, id: row.h3_address }, { valor: num(row.valor) });
+  // o feature-state leva só o "valor"; as demais variáveis do hexágono são lidas no clique (detalhesDoHex)
+  const ids = result.getChild("h3_address"), valores = result.getChild("valor");
+  for (let n = result.numRows, k = 0; k < n; k++) {
+    const v = num(valores.get(k));
+    if (v !== null) map.setFeatureState({ source: "hex", sourceLayer, id: ids.get(k) }, { valor: v }); // sem valor = sem estado = transparente
   }
-  linhasPorRes[resolucao] = linhas;
+  delete linhasPorRes[resolucao];
+}
+
+// variáveis de UM hexágono (clique): consulta pontual, em vez de carregar todas as colunas de todos os hexágonos
+async function detalhesDoHex(res, hexId) {
+  const cache = (linhasPorRes[res] ||= new Map());
+  if (cache.has(hexId)) return cache.get(hexId);
+  const { origem } = await baseOrigem(res, anoAtivo);
+  const r = await conn.query(`SELECT a.h3_address, a.abbrev_state, ${chavesDoTema().map(k => `a.${k}`).join(", ")} ${origem} AND a.h3_address = '${String(hexId).replace(/'/g, "''")}' LIMIT 1`);
+  const linha = r.toArray()[0] || null;
+  cache.set(hexId, linha);
+  return linha;
 }
 
 async function calcularBreaks(resolucao, tokenRequisicao) {
@@ -937,7 +944,7 @@ async function carregarAno(ano) {
   const token = ++requisicaoAtual;
   setStatus(`Carregando dados de ${ano}…`, "loading");
   try {
-    await garantirParquet();
+    await garantirParquet(arquivoDoTema());
     const necessarias = resolucoesPara(map.getZoom());
     // as outras resoluções ficam vazias (não aparecem mesmo) e só carregam quando o zoom chegar perto
     RESOLUCOES.filter(i => !necessarias.includes(i)).forEach(i => {
@@ -1235,7 +1242,11 @@ function adicionarCamadasHex() {
       const f = e.features[0];
       const state = map.getFeatureState({ source: "hex", sourceLayer: sourceLayerId(info.res), id: f.id });
       const hexId = f.properties.h3_address ?? f.id;
-      mostrarPopupHex(info.res, hexId, e.lngLat, htmlPopup(hexId, linhasPorRes[info.res]?.get(hexId), state.valor, info.res));
+      const cacheado = linhasPorRes[info.res]?.get(hexId);
+      mostrarPopupHex(info.res, hexId, e.lngLat, htmlPopup(hexId, cacheado, state.valor, info.res));
+      if (!cacheado) detalhesDoHex(info.res, hexId).then(linha => { // completa o cartão (UF e tabela) quando a consulta voltar
+        if (linha && hexSelecionado?.id === hexId && !cartaoHex.hidden) mostrarPopupHex(info.res, hexId, e.lngLat, htmlPopup(hexId, linha, state.valor, info.res));
+      }).catch(err => console.warn("detalhes do hexágono indisponíveis:", err));
     });
 
     map.on("mouseenter", id, () => { map.getCanvas().style.cursor = "pointer"; });
