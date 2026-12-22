@@ -275,7 +275,7 @@
 <script type="module">
 import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
 
-console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v70", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
+console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v71", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
 
 // ==================================================================
 // CONFIGURAÇÃO
@@ -841,10 +841,13 @@ async function aplicarAtributos(resolucao, ano, tokenRequisicao) {
   map.removeFeatureState({ source: "hex", sourceLayer });
   // o feature-state leva só o "valor"; as demais variáveis do hexágono são lidas no clique (detalhesDoHex)
   const ids = result.getChild("h3_address"), valores = result.getChild("valor");
+  const todos = new Float64Array(result.numRows); let nv = 0;
   for (let n = result.numRows, k = 0; k < n; k++) {
     const v = num(valores.get(k));
-    if (v !== null) map.setFeatureState({ source: "hex", sourceLayer, id: ids.get(k) }, { valor: v }); // sem valor = sem estado = transparente
+    if (v !== null) { map.setFeatureState({ source: "hex", sourceLayer, id: ids.get(k) }, { valor: v }); todos[nv++] = v; } // sem valor = sem estado = transparente
+    if (k % 200000 === 199999) { await new Promise(r => setTimeout(r)); if (tokenRequisicao !== requisicaoAtual) return; } // devolve o controle à página (não trava a tela)
   }
+  valoresPorRes[resolucao] = todos.subarray(0, nv).sort(); // ordenado: a classificação sai daqui, sem nova leitura do parquet
   delete linhasPorRes[resolucao];
 }
 
@@ -859,7 +862,19 @@ async function detalhesDoHex(res, hexId) {
   return linha;
 }
 
+const valoresPorRes = {}; // { [resolução]: Float64Array ordenado dos valores não nulos }
+const quantilLinear = (a, p) => { const x = (a.length - 1) * p, i = Math.floor(x); return a[i] + (a[Math.min(i + 1, a.length - 1)] - a[i]) * (x - i); }; // = quantile_cont do DuckDB
+function breaksLocais(res) {
+  const a = valoresPorRes[res], n = a?.length;
+  if (!n) return null; // variável sem nenhum dado nesta resolução
+  const k = numClassesAtivo;
+  if (metodoAtivo === "quantis") return [a[0], ...Array.from({ length: k - 1 }, (_, i) => quantilLinear(a, (i + 1) / k)), a[n - 1]];
+  if (metodoAtivo === "igual") return Array.from({ length: k + 1 }, (_, i) => a[0] + ((a[n - 1] - a[0]) / k) * i);
+  // jenks: com mais de 2000 valores usa 1001 quantis (do mínimo ao máximo reais)
+  return jenksBreaks(n <= 2000 ? Array.from(a) : Array.from({ length: 1001 }, (_, i) => quantilLinear(a, i / 1000)), k);
+}
 async function calcularBreaks(resolucao, tokenRequisicao) {
+  if (valoresPorRes[resolucao]) return breaksLocais(resolucao); // valores já estão na memória (aplicarAtributos)
   const { origem } = await baseOrigem(resolucao, anoAtivo);
 
   if (metodoAtivo === "quantis") {
@@ -949,7 +964,7 @@ async function carregarAno(ano) {
     // as outras resoluções ficam vazias (não aparecem mesmo) e só carregam quando o zoom chegar perto
     RESOLUCOES.filter(i => !necessarias.includes(i)).forEach(i => {
       map.removeFeatureState({ source: "hex", sourceLayer: sourceLayerId(i.res) });
-      delete breaksPorResolucao[i.res]; delete atualizada[i.res]; delete linhasPorRes[i.res];
+      delete breaksPorResolucao[i.res]; delete atualizada[i.res]; delete linhasPorRes[i.res]; delete valoresPorRes[i.res];
     });
     necessarias.forEach(info => { emCarga[info.res] = token; }); // evita carga duplicada pelo zoomend
     try {
