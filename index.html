@@ -47,9 +47,10 @@
   .tema-btn:hover { background: #f3f9f9; border-color: #9bb; }
   .tema-btn.escolhido { background: var(--escuro); border-color: var(--escuro); color: #fff; }
   .tema-btn svg { width: 18px; height: 18px; }
-  .grupos { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .grupos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .grupos .grupo-card:last-child:nth-child(odd) { grid-column: 1 / -1; } /* o último, se sobrar, ocupa a linha toda */
   #controls .grupos button.grupo-card { margin: 0; padding: 6px 12px 6px 9px; background: #fff; color: #444; font-size: 13px; font-weight: 600; cursor: pointer;
-    border: 1.5px solid #d5d5d5; border-radius: 999px; display: flex; flex-direction: row; align-items: center; gap: 6px; }
+    border: 1.5px solid #d5d5d5; border-radius: 999px; display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 6px; }
   #controls .grupos button.grupo-card:hover { background: #f3f9f9; border-color: #9bb; }
   #controls .grupos button.grupo-card[aria-checked="true"] { border-color: var(--escuro); box-shadow: 0 0 0 1px var(--escuro); color: var(--escuro); }
   .grupo-card svg { width: 17px; height: 17px; }
@@ -137,7 +138,7 @@
   .pop-tab td { text-align: right; white-space: nowrap; font-weight: 600; font-variant-numeric: tabular-nums; }
 
   /* ---------- legenda (minimalista) ---------- */
-  #legend { position: absolute; bottom: 24px; left: 344px; width: min(520px, calc(100vw - 364px)); box-sizing: border-box; z-index: 3;
+  #legend { position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%); width: min(520px, calc(100vw - 688px)); min-width: 280px; /* centrada na página; a folga dos dois lados evita o painel */ box-sizing: border-box; z-index: 3;
     background: #fff; padding: 10px 14px 9px; border-radius: 12px; box-shadow: var(--sombra); }
   #legend .titulo { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 7px; }
   #legend .title { font-size: 14px; font-weight: 700; }
@@ -161,7 +162,7 @@
     #config-mapa { top: 64px; right: 12px; left: 12px; width: auto; max-height: calc(100vh - 80px); }
     #opp-grupos { width: 38%; } #opp-itens { width: 62%; }
     /* celular: legenda na largura da tela e escondida enquanto os filtros estão abertos */
-    #legend { left: 12px; right: 12px; bottom: 34px; width: auto; padding: 8px 12px; }
+    #legend { left: 12px; right: 12px; bottom: 34px; width: auto; min-width: 0; transform: none; padding: 8px 12px; }
     body:has(#controls:not(.collapsed)) #legend { visibility: hidden; pointer-events: none; }
     /* com o cartão aberto, a legenda sobe para ficar logo acima dele (altura medida em JS) */
     body:has(#cartao-hex:not([hidden])) #legend { bottom: calc(var(--cartao-h, 0px) + 24px); }
@@ -193,7 +194,7 @@
   <div class="campos" id="campos" hidden>
     <div class="campo" id="campo-variavel">
       <label for="variavel-select" id="variavel-label">Variável</label>
-      <select id="variavel-select"></select>
+      <select id="variavel-select"></select><button id="variavel-btn" class="seletor" type="button" aria-haspopup="true" aria-expanded="false" hidden></button>
     </div>
 
     <div id="acess-box" hidden>
@@ -275,7 +276,7 @@
 <script type="module">
 import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
 
-console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v77", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
+console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v78", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
 
 // ==================================================================
 // CONFIGURAÇÃO
@@ -1560,7 +1561,7 @@ async function ajustarAnosDoTema() {
     try {
       preencherAnos([2022, 2010], 2022); inputMunicipio.placeholder = PLACEHOLDER_BUSCA;
       await garantirParquet(arquivoDoTema()); filtrarVariaveisDoArquivo();
-      if (!municipioSel) infoMunicipio("Demografia: o detalhe por hexágono (resolução 9, zoom a partir de 11) aparece depois que você busca uma cidade.");
+      if (!municipioSel) infoMunicipio("Demografia: a partir do zoom 11 aparece o detalhe por hexágono (resolução 9), carregado só para a área visível.");
     } catch (err) { setStatus(`Não foi possível ler o parquet de população (${err.message}).`, "erro"); }
     return;
   }
@@ -1599,6 +1600,7 @@ function preencherVariaveis() {
     if (k === variavelAtiva) opt.selected = true;
     selectVariavel.appendChild(opt);
   });
+  atualizarRotuloVar();
 }
 // painel vertical: no início só o botão "Tema"; ao clicar, aparece a lista de temas; depois de escolher,
 // fica só o tema escolhido (clicar nele reabre a lista) e, abaixo, os campos daquele tema
@@ -1653,6 +1655,8 @@ function ajustarPainelTema() {
   const ac = grupoAtivo === "acessibilidade", soCidade = ac;
   acessBox.hidden = !ac;
   document.getElementById("campo-variavel").hidden = ac;
+  const agrupado = grupoAtivo === "demografia"; // Demografia: botão com grupos no lugar da lista
+  selectVariavel.hidden = agrupado; varBtn.hidden = !agrupado; fecharMenuOpp();
   // Acessibilidade: só a busca por digitação (sem listas de Região/UF); a nota de sigilo aparece na legenda
   document.getElementById("campo-regiao").hidden = soCidade; document.getElementById("campo-uf").hidden = soCidade;
   if (soCidade && (regiaoAtiva !== "todas" || estadoAtivo !== "todos")) { // filtro de UF/região escondido não pode continuar valendo
@@ -1672,10 +1676,11 @@ selTipo.addEventListener("change", () => {
 
 // ---- menu da Oportunidade em duas colunas: clicar num grupo abre, ao lado, as variáveis dele
 const menuOpp = document.getElementById("opp-menu"), listaGrupos = document.getElementById("opp-grupos"), listaItens = document.getElementById("opp-itens");
+let fonteMenu = null; // quem está usando o menu: { botao, grupos: [[nome, [códigos]]], atual(), rotulo(cod), escolher(cod) }
 const rotuloAlvo = cod => ACESS_TIPOS[acessSel.tipo].alvos.find(a => a[0] === cod)[1];
-function fecharMenuOpp() { menuOpp.hidden = true; btnAlvo.setAttribute("aria-expanded", "false"); }
+function fecharMenuOpp() { menuOpp.hidden = true; fonteMenu?.botao.setAttribute("aria-expanded", "false"); }
 function posicionarMenuOpp() {
-  const r = btnAlvo.getBoundingClientRect(), larg = menuOpp.offsetWidth, alt = menuOpp.offsetHeight;
+  const r = fonteMenu.botao.getBoundingClientRect(), larg = menuOpp.offsetWidth, alt = menuOpp.offsetHeight;
   if (innerWidth > 640) { // desktop: abre à direita do botão, sobre o mapa
     menuOpp.style.left = `${Math.max(8, Math.min(r.right + 12, innerWidth - larg - 8))}px`; menuOpp.style.top = `${Math.max(8, Math.min(r.top - 8, innerHeight - alt - 8))}px`;
   } else { // celular: logo abaixo do botão
@@ -1683,37 +1688,56 @@ function posicionarMenuOpp() {
   }
 }
 function mostrarItensDoGrupo(i) {
-  const grupos = ACESS_TIPOS[acessSel.tipo].grupos;
+  const grupos = fonteMenu.grupos;
   listaItens.hidden = false; // a aba lateral só aparece depois do clique num grupo
   [...listaGrupos.children].forEach((li, k) => li.classList.toggle("ativo", k === i));
-  listaItens.innerHTML = grupos[i][1].map(c => `<li data-c="${c}" class="${c === acessSel.alvo ? "sel" : ""}"><span>${esc(rotuloAlvo(c))}</span></li>`).join("");
+  listaItens.innerHTML = grupos[i][1].map(c => `<li data-c="${c}" class="${c === fonteMenu.atual() ? "sel" : ""}"><span>${esc(fonteMenu.rotulo(c))}</span></li>`).join("");
   posicionarMenuOpp();
 }
-function escolherAlvo(cod) { acessSel.alvo = cod; btnAlvo.textContent = rotuloAlvo(cod); fecharMenuOpp(); aoMudarAcess(); }
-function abrirMenuOpp() {
-  const grupos = ACESS_TIPOS[acessSel.tipo].grupos;
-  listaGrupos.innerHTML = grupos.map(([nome, itens]) => `<li class="${itens.includes(acessSel.alvo) ? "atual" : ""}"><span>${esc(nome)}</span>${itens.length > 1 ? '<span class="seta">›</span>' : ""}</li>`).join("");
+function escolherAlvo(cod) { const f = fonteMenu; fecharMenuOpp(); f.escolher(cod); }
+function abrirMenuOpp(fonte) {
+  fonteMenu = fonte;
+  listaGrupos.innerHTML = fonte.grupos.map(([nome, itens]) => `<li class="${itens.includes(fonte.atual()) ? "atual" : ""}"><span>${esc(nome)}</span>${itens.length > 1 ? '<span class="seta">›</span>' : ""}</li>`).join("");
   listaItens.hidden = true; listaItens.innerHTML = ""; // abre só com os grupos; as variáveis aparecem ao clicar num deles
-  menuOpp.hidden = false; btnAlvo.setAttribute("aria-expanded", "true");
+  menuOpp.hidden = false; fonte.botao.setAttribute("aria-expanded", "true");
   posicionarMenuOpp();
 }
-btnAlvo.addEventListener("click", () => menuOpp.hidden ? abrirMenuOpp() : fecharMenuOpp());
+const fonteAcess = { botao: btnAlvo, get grupos() { return ACESS_TIPOS[acessSel.tipo].grupos; }, atual: () => acessSel.alvo, rotulo: rotuloAlvo,
+  escolher(cod) { acessSel.alvo = cod; btnAlvo.textContent = rotuloAlvo(cod); aoMudarAcess(); } };
+const alternarMenu = fonte => menuOpp.hidden || fonteMenu !== fonte ? (fecharMenuOpp(), abrirMenuOpp(fonte)) : fecharMenuOpp();
+btnAlvo.addEventListener("click", () => alternarMenu(fonteAcess));
 listaGrupos.addEventListener("click", e => {
   const li = e.target.closest("li"); if (!li) return;
-  const i = [...listaGrupos.children].indexOf(li), itens = ACESS_TIPOS[acessSel.tipo].grupos[i][1];
+  const i = [...listaGrupos.children].indexOf(li), itens = fonteMenu.grupos[i][1];
   if (itens.length === 1) escolherAlvo(itens[0]); else mostrarItensDoGrupo(i); // grupo de um item só (ex.: CRAS) escolhe direto
 });
 listaItens.addEventListener("click", e => { const li = e.target.closest("li[data-c]"); if (li) escolherAlvo(li.dataset.c); });
-document.addEventListener("mousedown", e => { if (!menuOpp.hidden && !menuOpp.contains(e.target) && !btnAlvo.contains(e.target)) fecharMenuOpp(); });
+document.addEventListener("mousedown", e => { if (!menuOpp.hidden && !menuOpp.contains(e.target) && !fonteMenu?.botao.contains(e.target)) fecharMenuOpp(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape") fecharMenuOpp(); });
 window.addEventListener("resize", fecharMenuOpp);
 document.getElementById("controls").addEventListener("scroll", fecharMenuOpp);
 atualizarColunasAcess(); montarSeletoresAcess(); // só depois do menu acima (usa as constantes dele)
 selTempo.addEventListener("change", () => { acessSel.tempo = parseInt(selTempo.value, 10); aoMudarAcess(); });
 
+// ---- Demografia: variáveis agrupadas (o mesmo menu em duas colunas); o <select> continua guardando as opções disponíveis no Censo escolhido
+const GRUPOS_DEMO = [
+  ["População", ["pop_total", "pop_ph", "pop_ch", "n_resp"]],
+  ["Idade", Object.keys(VARIAVEIS).filter(k => k.startsWith("idade_"))],
+  ["Renda", ["renda_resp_media", "renda_resp_pond"]],
+  ["Sexo", ["sexo_homens", "sexo_mulheres", "sexo_nao_ident"]],
+  ["Raça / cor", ["cor_branca", "cor_preta", "cor_parda", "cor_amarela", "cor_indigena", "cor_nao_ident"]]
+];
+const varBtn = document.getElementById("variavel-btn");
+const rotuloDemo = k => { const t = (idioma === "en" ? tr(VARIAVEIS[k].label) : VARIAVEIS[k].label).replace(/^[^:]+: /, ""); return t.charAt(0).toUpperCase() + t.slice(1); }; // sem o prefixo do grupo ("Idade: ")
+const fonteDemo = { botao: varBtn, atual: () => variavelAtiva, rotulo: rotuloDemo,
+  get grupos() { const tem = new Set([...selectVariavel.options].map(o => o.value)); return GRUPOS_DEMO.map(([n, ks]) => [n, ks.filter(k => tem.has(k))]).filter(([, ks]) => ks.length); },
+  escolher(k) { selectVariavel.value = k; escolherVariavel(k); } };
+varBtn.addEventListener("click", () => alternarMenu(fonteDemo));
+function atualizarRotuloVar() { const k = variavelAtiva ?? selectVariavel.value; varBtn.textContent = VARIAVEIS[k]?.label ?? ""; }
 function escolherVariavel(chave) {
   variavelAtiva = chave;
   expressaoAtiva = chave;
+  atualizarRotuloVar();
   carregarAno(anoAtivo);
 }
 Object.entries(GRUPOS).forEach(([g, info]) => {
@@ -2165,12 +2189,13 @@ const EN = {
   "População total": "Total population", "Homens": "Men", "Mulheres": "Women", "População branca": "White population", "População amarela": "Asian population", "População indígena": "Indigenous population", "População negra": "Black population",
   "0 a 5 anos": "0 to 5 years", "6 a 14 anos": "6 to 14 years", "15 a 18 anos": "15 to 18 years", "19 a 24 anos": "19 to 24 years", "25 a 39 anos": "25 to 39 years", "40 a 69 anos": "40 to 69 years", "70 anos ou mais": "70 years or older",
   "Total e sexo": "Total and sex", "Cor ou raça": "Color or race", "Faixa etária": "Age group",
-  "Sem acesso no horizonte": "No access within range", "Baixando o arquivo completo…": "Downloading the full file…", "Resolução 9: busque uma cidade para ver os hexágonos": "Resolution 9: search for a city to see the hexagons", "Demografia: o detalhe por hexágono (resolução 9, zoom a partir de 11) aparece depois que você busca uma cidade.": "Demographics: hexagon detail (resolution 9, zoom 11 and above) appears once you search for a city.", "Sem dados desta variável nesta resolução": "No data for this variable at this resolution", "Sem dados desta variável": "No data for this variable",
+  "Sem acesso no horizonte": "No access within range", "Baixando o arquivo completo…": "Downloading the full file…", "Demografia: a partir do zoom 11 aparece o detalhe por hexágono (resolução 9), carregado só para a área visível.": "Demography: from zoom 11 the hexagon detail (resolution 9) appears, loaded only for the visible area.", "Sem dados desta variável nesta resolução": "No data for this variable at this resolution", "Sem dados desta variável": "No data for this variable",
   "Carregando municípios…": "Loading municipalities…", "Nenhum município encontrado": "No municipality found", "Calculando classificação…": "Computing classification…",
   "Carregando motor de consulta…": "Loading query engine…", "Este município não pertence a nenhuma unidade populacional: só ele é mostrado.": "This municipality does not belong to any population unit: only it is shown.",
   "Leitura parcial (HTTP Range) indisponível, baixando o arquivo inteiro:": "Partial read (HTTP Range) unavailable, downloading the whole file:",
   "acessíveis": "accessible", "que chegam": "arriving"
 };
+Object.assign(EN, { "População": "Population", "Idade": "Age", "Sexo": "Sex", "Raça / cor": "Race / color" });
 const PADROES_EN = [
   [/^Acesso a (.+) em até (\d+) min · (.+)$/, (a, n, m) => `Access to ${tr(a)} within ${n} min · ${tr(m)}`],
   [/^Pessoas que chegam em até (\d+) min: (.+) · (.+)$/, (n, a, m) => `People who arrive within ${n} min: ${tr(a)} · ${tr(m)}`],
