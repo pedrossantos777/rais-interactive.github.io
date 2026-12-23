@@ -275,7 +275,7 @@
 <script type="module">
 import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
 
-console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v76", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
+console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v77", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
 
 // ==================================================================
 // CONFIGURAÇÃO
@@ -752,7 +752,7 @@ let colunasPorArquivo = {};   // { [nomeVirtual]: Set<colunas> }
 // o tema Acessibilidade lê o parquet próprio; os demais, o da RAIS
 const arquivoDoGrupo = g => g === "acessibilidade" ? "acess" : g === "demografia" ? POP_ARQUIVOS[anoAtivo] || "pop22" : "rais";
 const arquivoDoTema = () => arquivoDoGrupo(grupoAtivo);
-const demografiaSemCidade = () => grupoAtivo === "demografia" && !municipioSel; // Demografia na resolução 9 só carrega com uma cidade escolhida (o Brasil inteiro nela é pesado demais)
+const demografiaSemCidade = () => grupoAtivo === "demografia" && !municipioSel; // Demografia na resolução 9 sem cidade: não carrega o Brasil inteiro, só a área visível (carregarJanela)
 const gradeUnica = () => grupoAtivo === "acessibilidade"; // arquivo só com a resolução 9 (mapa só a partir do zoom 8)
 
 // Celular/pouca memória: em vez de baixar o parquet inteiro para a memória do navegador
@@ -980,7 +980,8 @@ const linhasPorRes = {}; // { [resolução]: Map(h3_address → linha com todas 
 
 async function carregarAno(ano) {
   const token = ++requisicaoAtual;
-  aplicarFaixasZoom(); // Demografia sem cidade: camadas escondidas
+  janelaCarregada.clear(); janelaValores.length = 0; // a carga por área visível recomeça
+  aplicarFaixasZoom();
   setStatus(`Carregando dados de ${ano}…`, "loading");
   try {
     await garantirParquet(arquivoDoTema());
@@ -999,6 +1000,7 @@ async function carregarAno(ano) {
     if (token !== requisicaoAtual) return;
     necessarias.forEach(info => { atualizada[info.res] = token; });
     await recalcularClassificacao();
+    agendarJanela();
   } catch (err) {
     if (/TProtocol|Invalid/i.test(err.message) && await reabrirCompleto(arquivoDoTema())) { // leitura parcial corrompida: refaz com o arquivo inteiro
       console.warn("leitura parcial falhou; baixando o arquivo inteiro:", err);
@@ -1036,6 +1038,66 @@ async function carregarResolucao(res) {
   } finally {
     if (emCarga[res] === token) delete emCarga[res];
   }
+}
+
+// DEMOGRAFIA, RESOLUÇÃO 9, SEM CIDADE: carrega só o que está na tela, aos pedaços.
+// Os filhos de uma célula H3 ocupam uma faixa contínua de endereços (os textos hex têm o mesmo tamanho, então
+// ordenam como números): cada pedaço (célula de res. 5, ~250 km²) vira um "h3_address BETWEEN a AND b".
+// Ao mover o mapa, só os pedaços novos são consultados; os valores se acumulam e a classificação é refeita.
+const janelaCarregada = new Set(), janelaValores = [];
+let janelaOcupada = false, janelaPendente = false, janelaAgendada = false;
+const digitos = (de, ate, v) => { let x = 0n; for (let d = de; d <= ate; d++) x |= v << BigInt(3 * (15 - d)); return x; }; // dígitos H3 de..até = v
+const MASCARA_PEDACO = ~digitos(6, 15, 7n);
+function faixaDoPedaco(p) { // p: índice de um pedaço (dígitos 6..15 zerados) → [menor, maior] endereço res. 9 dentro dele
+  const base = (p & ~(0xFn << 52n)) | (9n << 52n), cauda = digitos(10, 15, 7n);
+  return [(base | cauda).toString(16), (base | digitos(6, 9, 6n) | cauda).toString(16)];
+}
+async function carregarJanela() {
+  if (!conn || !demografiaSemCidade() || map.getZoom() < 11 || !map.getLayer(layerId(9))) return;
+  if (janelaOcupada) { janelaPendente = true; return; }
+  janelaOcupada = true;
+  const token = requisicaoAtual;
+  try {
+    const novos = new Set();
+    for (const f of map.queryRenderedFeatures({ layers: [layerId(9)] })) {
+      const id = f.id ?? f.properties?.h3_address;
+      if (id == null) continue;
+      const p = BigInt("0x" + id) & MASCARA_PEDACO;
+      if (!janelaCarregada.has(p)) novos.add(p);
+    }
+    if (!novos.size) return;
+    setStatus("Carregando hexágonos desta área…", "loading");
+    const { origem } = await baseOrigem(9, anoAtivo);
+    if (token !== requisicaoAtual) return;
+    const faixas = [...novos].map(p => { const [a, b] = faixaDoPedaco(p); return `a.h3_address BETWEEN '${a}' AND '${b}'`; }).join(" OR ");
+    const r = await conn.query(`SELECT a.h3_address, (${expressaoAtiva}) AS valor ${origem} AND (${faixas})`);
+    if (token !== requisicaoAtual) return;
+    const ids = r.getChild("h3_address"), vals = r.getChild("valor"), sourceLayer = sourceLayerId(9);
+    for (let n = r.numRows, k = 0; k < n; k++) {
+      const v = num(vals.get(k));
+      if (v !== null) { map.setFeatureState({ source: "hex", sourceLayer, id: ids.get(k) }, { valor: v }); janelaValores.push(v); }
+      if (k % 200000 === 199999) { await new Promise(res => setTimeout(res)); if (token !== requisicaoAtual) return; }
+    }
+    novos.forEach(p => janelaCarregada.add(p));
+    valoresPorRes[9] = Float64Array.from(janelaValores).sort();
+    const breaks = breaksLocais(9);
+    if (breaks) breaksPorResolucao[9] = sanitizarBreaks(breaks); else delete breaksPorResolucao[9];
+    atualizada[9] = token;
+    repintarCamadas();
+    setStatus("", "");
+  } catch (err) {
+    if (token === requisicaoAtual) setStatus(`Erro ao carregar a área: ${err.message}`, "erro");
+    console.error(err);
+  } finally {
+    janelaOcupada = false;
+    if (janelaPendente) { janelaPendente = false; agendarJanela(); }
+  }
+}
+function agendarJanela() { // espera o mapa parar e os blocos carregarem
+  if (janelaAgendada || !demografiaSemCidade()) return;
+  janelaAgendada = true;
+  const rodar = () => { janelaAgendada = false; carregarJanela(); };
+  setTimeout(() => map.loaded() ? rodar() : map.once("idle", rodar), 200);
 }
 
 function garantirResolucoesNoZoom() {
@@ -1343,7 +1405,7 @@ function aplicarFaixasZoom() {
     [layerId(i.res), layerIdSel(i.res)].forEach(id => {
       if (!map.getLayer(id)) return;
       map.setLayerZoomRange(id, mn, mx);
-      map.setLayoutProperty(id, "visibility", (ac && i.res !== 9) || (i.res === 9 && demografiaSemCidade()) ? "none" : "visible");
+      map.setLayoutProperty(id, "visibility", (ac && i.res !== 9) ? "none" : "visible");
     });
   });
 }
@@ -1353,6 +1415,7 @@ map.on("load", async () => {
   try { await duckPronto; } catch (err) { setStatus(`Erro ao iniciar o motor de consulta: ${err.message}`, "erro"); return; }
   await carregarAno(anoAtivo);
 });
+map.on("moveend", agendarJanela);
 map.on("zoomend", garantirResolucoesNoZoom); // zoom perto de uma faixa nova → carrega essa resolução
 
 // ==================================================================
@@ -1386,7 +1449,7 @@ function atualizarLegenda() {
     document.getElementById("legend-title").textContent = varLabel;
     document.getElementById("legend-sub").textContent = `H3 · res. ${res}`;
     document.getElementById("legend-ramp").innerHTML = "";
-    document.getElementById("legend-labels").innerHTML = `<span>${res === 9 && demografiaSemCidade() ? "Resolução 9: busque uma cidade para ver os hexágonos" : "Sem dados desta variável nesta resolução"}</span>`;
+    document.getElementById("legend-labels").innerHTML = `<span>${res === 9 && demografiaSemCidade() ? "Carregando os hexágonos desta área…" : "Sem dados desta variável nesta resolução"}</span>`;
     return;
   }
 
