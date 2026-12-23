@@ -276,7 +276,7 @@
 <script type="module">
 import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
 
-console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v78", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
+console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v80", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
 
 // ==================================================================
 // CONFIGURAÇÃO
@@ -307,12 +307,10 @@ const ACESS_VIRTUAL = "acessibilidade_h3_r09.parquet";
 // arquivos (4) e (5): demografia, um por Censo (2022 e 2010), com h3_res (várias resoluções). Sem UF e sem unidade populacional; o Ano do painel escolhe o arquivo.
 // Sempre lidos por HTTP Range (só as colunas e trechos da consulta), em vez de baixar o arquivo inteiro.
 const POP_ARQUIVOS = { 2022: "pop22", 2010: "pop10" };
-// malhas municipais do geobr (arquivo gerado por exportar_malhas_geobr.R): code_muni + geom (GeoJSON). Se não existir, usa a API do IBGE
-const MALHAS_URL = `${DATA_BASE}/municipios_geobr.parquet`;
-const MALHAS_VIRTUAL = "municipios_geobr.parquet";
+// malhas municipais do geobr: shapefile muni.shp/.shx/.dbf na mesma pasta (lido no navegador; se falhar, usa a API do IBGE)
+const MALHA_SHP = `${DATA_BASE}/muni`;
 const ARQUIVOS = { rais: { url: PARQUET_URL, virtual: PARQUET_VIRTUAL }, acess: { url: ACESS_URL, virtual: ACESS_VIRTUAL }, pop22: { url: `${DATA_BASE}/populacao_2022.parquet`, virtual: "populacao_2022.parquet", parcial: true },
-  pop10: { url: `${DATA_BASE}/populacao_2010.parquet`, virtual: "populacao_2010.parquet", parcial: true },
-  malhas: { url: MALHAS_URL, virtual: MALHAS_VIRTUAL, parcial: true, soParcial: true } }; // "parcial": lido por HTTP Range (só o que a consulta precisa); "soParcial": sem queda para o download completo
+  pop10: { url: `${DATA_BASE}/populacao_2010.parquet`, virtual: "populacao_2010.parquet", parcial: true } }; // "parcial": lido por HTTP Range (só o que a consulta precisa)
 const COLUNA_RES = "h3_res"; // coluna do parquet com a resolução H3 de cada linha (3, 5, 7 ou 9)
 const COLUNA_ANO = "ano";    // coluna do parquet com o ano
 const COLUNA_POP = "code_pop_unit"; // código da unidade populacional (name_pop_unit traz o nome)
@@ -799,7 +797,7 @@ function garantirParquet(chave = "rais") {
       // nele, vira NULL em vez de quebrar.
       const desc = await conn.query(`DESCRIBE SELECT * FROM read_parquet('${virtual}')`);
       colunasPorArquivo[virtual] = new Set(desc.toArray().map(r => r.column_name));
-      const obrigatorias = { rais: ["h3_address", COLUNA_ANO, COLUNA_RES, "abbrev_state", "code_muni", "name_muni"], acess: ["h3_address", COLUNA_ANO, COLUNA_RES, "code_muni"], pop22: ["h3_address", "code_muni"], pop10: ["h3_address", "code_muni"], malhas: ["code_muni", "geom"] }[chave];
+      const obrigatorias = { rais: ["h3_address", COLUNA_ANO, COLUNA_RES, "abbrev_state", "code_muni", "name_muni"], acess: ["h3_address", COLUNA_ANO, COLUNA_RES, "code_muni"], pop22: ["h3_address", "code_muni"], pop10: ["h3_address", "code_muni"] }[chave];
       for (const obrigatoria of obrigatorias) {
         if (!colunasPorArquivo[virtual].has(obrigatoria)) throw new Error(`o parquet ${virtual} não tem a coluna "${obrigatoria}"`);
       }
@@ -2046,10 +2044,59 @@ async function membrosDaUnidade(m) {
     .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
 }
 
-async function malhasGeobr(ids) { // geometrias do geobr (municipios_geobr.parquet), lidas por HTTP Range só para estes municípios
-  const virtual = await garantirParquet("malhas");
-  const r = await conn.query(`SELECT CAST(code_muni AS BIGINT) AS id, geom FROM read_parquet('${virtual}') WHERE CAST(code_muni AS BIGINT) IN (${ids.map(Number).join(",")})`);
-  return new Map(r.toArray().map(x => [Number(x.id), JSON.parse(x.geom)]));
+// Shapefile do geobr lido direto no navegador: o .shx (posição de cada registro) e o .dbf (código do município) são
+// pequenos e vêm inteiros; do .shp (19 MB) só se baixam, por HTTP Range, os registros dos municípios pedidos.
+let indiceMalhas = null, urlShp = null;
+function carregarIndiceMalhas() {
+  return indiceMalhas ||= (async () => {
+    const [shx, dbf] = await Promise.all(["shx", "dbf"].map(async ext => {
+      const r = await fetch(await urlVersionada(`${MALHA_SHP}.${ext}`));
+      if (!r.ok) throw new Error(`HTTP ${r.status} em muni.${ext}`);
+      return new DataView(await r.arrayBuffer());
+    }));
+    const texto = (v, ini, n) => String.fromCharCode(...new Uint8Array(v.buffer, ini, n));
+    const nDbf = dbf.getUint32(4, true), cab = dbf.getUint16(8, true), tam = dbf.getUint16(10, true);
+    let col = -1, desloc = 1, larg = 0; // desloc: byte do campo dentro do registro (o 1º byte marca "apagado")
+    for (let c = 32; dbf.getUint8(c) !== 0x0D; c += 32) {
+      const len = dbf.getUint8(c + 16);
+      if (/^(code_muni|code_mn|cd_mun|cod_muni|codigo)$/i.test(texto(dbf, c, 11).replace(/\0.*$/, ""))) { col = desloc; larg = len; break; }
+      desloc += len;
+    }
+    if (col < 0) throw new Error("muni.dbf sem a coluna code_muni");
+    const porCodigo = new Map();
+    for (let i = 0, n = Math.min((shx.byteLength - 100) / 8, nDbf); i < n; i++) {
+      const reg = cab + i * tam;
+      if (dbf.getUint8(reg) === 0x2A) continue; // registro apagado
+      const cod = Number(texto(dbf, reg + col, larg).trim());
+      if (cod) porCodigo.set(cod, [shx.getInt32(100 + i * 8) * 2, shx.getInt32(104 + i * 8) * 2]); // [posição, tamanho] em bytes
+    }
+    return porCodigo;
+  })().catch(err => { indiceMalhas = null; throw err; });
+}
+function geometriaDoShp(buf) { // conteúdo de UM registro do .shp (polígono) → Polygon/MultiPolygon do GeoJSON
+  const v = new DataView(buf), tipo = v.getInt32(0, true);
+  if (![5, 15, 25].includes(tipo)) return null; // 5 = polígono (15/25: com Z/M)
+  const nPartes = v.getInt32(36, true), nPontos = v.getInt32(40, true), p0 = 44 + 4 * nPartes, poligonos = [];
+  for (let i = 0; i < nPartes; i++) {
+    const ini = v.getInt32(44 + 4 * i, true), fim = i + 1 < nPartes ? v.getInt32(48 + 4 * i, true) : nPontos, anel = [];
+    for (let k = ini; k < fim; k++) anel.push([v.getFloat64(p0 + 16 * k, true), v.getFloat64(p0 + 16 * k + 8, true)]);
+    let area = 0; for (let k = 0; k < anel.length - 1; k++) area += anel[k][0] * anel[k + 1][1] - anel[k + 1][0] * anel[k][1];
+    if (area < 0 || !poligonos.length) poligonos.push([anel]); else poligonos[poligonos.length - 1].push(anel); // sentido horário = contorno; anti-horário = buraco
+  }
+  const [x, y] = poligonos[0]?.[0]?.[0] || [0, 0];
+  if (Math.abs(x) > 180 || Math.abs(y) > 90) throw new Error("o muni.shp não está em graus (lon/lat)");
+  return poligonos.length === 1 ? { type: "Polygon", coordinates: poligonos[0] } : { type: "MultiPolygon", coordinates: poligonos };
+}
+async function malhasGeobr(ids) {
+  const indice = await carregarIndiceMalhas(), url = await (urlShp ||= urlVersionada(`${MALHA_SHP}.shp`)), saida = new Map();
+  await Promise.all(ids.map(async id => {
+    const pos = indice.get(Number(id)); if (!pos) return;
+    const r = await fetch(url, { headers: { Range: `bytes=${pos[0]}-${pos[0] + 8 + pos[1] - 1}` } });
+    if (!r.ok) throw new Error(`HTTP ${r.status} em muni.shp`);
+    let buf = await r.arrayBuffer(); if (r.status === 200) buf = buf.slice(pos[0]); // servidor sem Range: veio o arquivo inteiro
+    const g = geometriaDoShp(buf.slice(8, 8 + pos[1])); if (g) saida.set(Number(id), g);
+  }));
+  return saida;
 }
 async function malhaDoMunicipio(id, principal, geobr) {
   if (geobr?.has(Number(id))) return [{ type: "Feature", geometry: geobr.get(Number(id)), properties: { codigo: id, principal } }];
