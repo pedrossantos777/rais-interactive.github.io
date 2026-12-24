@@ -94,6 +94,11 @@
   #municipio-lista li.vazio:hover { background: none; }
   #export-btn { width: 100%; background: var(--escuro); color: #fff; border: none; border-radius: 10px; padding: 11px 18px; font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap; }
   #export-btn:hover { background: #0b3a47; }
+  #export-opcoes { margin-top: 8px; padding: 10px 12px 12px; background: #f4f7f8; border-radius: 10px; }
+  #export-opcoes label { font-size: 13px; font-weight: 600; color: #333; }
+  #export-opcoes select { width: 100%; font-size: 14px; padding: 5px; box-sizing: border-box; margin: 4px 0 10px; }
+  #export-ok { width: 100%; background: #fff; color: var(--escuro); border: 2px solid var(--escuro); border-radius: 8px; padding: 7px; font-weight: 700; cursor: pointer; }
+  #export-ok:hover { background: var(--escuro); color: #fff; }
 
   /* ---------- configurações (engrenagem) ---------- */
   #config-mapa { position: absolute; top: 20px; left: 340px; width: 300px; max-height: calc(100vh - 40px); overflow-y: auto; z-index: 6; box-sizing: border-box;
@@ -105,11 +110,28 @@
   #opacidade-valor { font-weight: 400; color: #666; }
   #config-mapa label.opcao-check { display: flex; align-items: center; gap: 8px; font-weight: 500; cursor: pointer; }
   #config-mapa label.opcao-check input { width: 16px; height: 16px; margin: 0; }
-  .fundos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-  #config-mapa .fundos button.fundo-card { margin: 0; padding: 8px 2px; background: #fff; color: #222; font-weight: 500; font-size: 13px; cursor: pointer;
-    border: 2px solid #d5d5d5; border-radius: 8px; text-align: center; }
-  #config-mapa .fundos button.fundo-card:hover { border-color: #9bb; }
-  #config-mapa .fundos button.fundo-card[aria-checked="true"] { border-color: var(--verde); box-shadow: 0 0 0 1px var(--verde); font-weight: 700; }
+  /* ---------- camadas do mapa (ao lado do zoom) ---------- */
+  #camadas { position: absolute; right: 52px; bottom: 34px; z-index: 5; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+  #camadas-btn { width: 40px; height: 40px; padding: 0; display: grid; place-items: center; background: #fff; color: #333; border: none; border-radius: 10px; box-shadow: var(--sombra); cursor: pointer; }
+  #camadas-btn svg { width: 22px; height: 22px; }
+  #camadas-btn:hover, #camadas-btn[aria-expanded="true"] { color: var(--verde); }
+  #camadas-painel { background: #fff; border-radius: 14px; box-shadow: var(--sombra); padding: 12px 14px 14px; font-size: 13px; }
+  #camadas-painel .grupo-titulo { font-weight: 700; color: #333; margin: 0 0 8px; }
+  #camadas-painel .grupo-titulo:not(:first-child) { margin-top: 14px; }
+  .tiles { display: flex; gap: 10px; }
+  .tile, button.fundo-card { display: flex; flex-direction: column; align-items: center; gap: 5px; width: 64px; margin: 0; padding: 0; background: none; border: none; color: #333; font-size: 12px; font-weight: 500; cursor: pointer; }
+  .tile input { position: absolute; opacity: 0; pointer-events: none; }
+  .mini { width: 56px; height: 56px; box-sizing: border-box; border-radius: 10px; border: 2px solid transparent; box-shadow: inset 0 0 0 1px rgba(0,0,0,.1); }
+  .tile:hover .mini, button.fundo-card:hover .mini { border-color: #9bb; }
+  button.fundo-card[aria-checked="true"], .tile:has(input:checked) { font-weight: 700; color: var(--verde); }
+  button.fundo-card[aria-checked="true"] .mini, .tile input:checked + .mini { border-color: var(--verde); }
+  .tile input:focus-visible + .mini { outline: 2px solid var(--verde); outline-offset: 2px; }
+  .mini-claro { background: linear-gradient(115deg, transparent 46%, #fff 46% 54%, transparent 54%), linear-gradient(25deg, transparent 60%, #fff 60% 66%, transparent 66%), #e6e9ec; }
+  .mini-ruas { background: linear-gradient(115deg, transparent 44%, #f7c873 44% 56%, transparent 56%), linear-gradient(25deg, transparent 58%, #fff 58% 66%, transparent 66%), linear-gradient(160deg, #cfe8c8 0 30%, #f2efe9 30% 70%, #b9dcf0 70%); }
+  .mini-satelite { background: radial-gradient(circle at 30% 35%, #7d8f52, transparent 55%), radial-gradient(circle at 72% 72%, #8d7c5a, transparent 50%), #3b5538; }
+  .mini-bairros { display: grid; place-items: center; background: #e6e9ec; }
+  .mini-bairros::after { content: "Aa"; font-weight: 700; font-size: 15px; color: #666; }
+  @media (max-width: 640px) { #camadas { right: 50px; } }
 
   /* ---------- cartão do hexágono selecionado ---------- */
   #cartao-hex { position: absolute; right: 20px; top: 20px; z-index: 4; width: 300px; box-sizing: border-box;
@@ -214,7 +236,12 @@
         <button id="municipio-limpar" type="button" aria-label="Limpar município" hidden>×</button>
       </div>
     </div>
-    <button id="export-btn" type="button"title="Exportar os dados em CSV (resolução definida na engrenagem)">↓ Exportar CSV</button>
+    <button id="export-btn" type="button" aria-expanded="false" aria-controls="export-opcoes" title="Exportar os dados em CSV">↓ Exportar CSV</button>
+    <div id="export-opcoes" hidden>
+      <label for="export-resolucao">Resolução do CSV exportado</label>
+      <select id="export-resolucao"></select>
+      <button id="export-ok" type="button">Baixar</button>
+    </div>
   </div>
 </div>
 
@@ -224,7 +251,18 @@
 
 <aside id="cartao-hex" hidden></aside>
 
-<!-- engrenagem: classificação, classes, paleta, opacidade, bairros, fundo do mapa e resolução do CSV -->
+<!-- camadas do mapa (ao lado do zoom): tipo de mapa e detalhes, como no Google Maps -->
+<div id="camadas">
+  <div id="camadas-painel" hidden>
+    <div class="grupo-titulo">Tipo de mapa</div>
+    <div id="fundo-opcoes" class="tiles" role="radiogroup" aria-label="Tipo de mapa"></div>
+    <div class="grupo-titulo">Detalhes do mapa</div>
+    <div class="tiles"><label class="tile"><input type="checkbox" id="bairros-check" checked /><span class="mini mini-bairros"></span><span>Bairros</span></label></div>
+  </div>
+  <button id="camadas-btn" type="button" aria-expanded="false" aria-controls="camadas-painel" aria-label="Camadas do mapa" title="Camadas do mapa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 3 8l9 5 9-5-9-5z"/><path d="m3 12.5 9 5 9-5"/><path d="m3 17 9 5 9-5"/></svg></button>
+</div>
+
+<!-- engrenagem: classificação, classes, paleta e opacidade -->
 <div id="config-mapa" hidden>
   <div class="titulo">Configurações do mapa</div>
   <label for="metodo-select">Método de classificação</label>
@@ -242,14 +280,6 @@
 
   <label for="opacidade-input">Opacidade da camada: <span id="opacidade-valor">85%</span></label>
   <input type="range" id="opacidade-input" min="0" max="100" value="85" />
-
-  <label class="opcao-check"><input type="checkbox" id="bairros-check" checked /> Mostrar nomes dos bairros</label>
-
-  <label id="fundo-label">Fundo do mapa</label>
-  <div id="fundo-opcoes" class="fundos" role="radiogroup" aria-labelledby="fundo-label"></div>
-
-  <label for="export-resolucao">Resolução do CSV exportado</label>
-  <select id="export-resolucao"></select>
 
   <div class="sobre">
     <b>Sobre os dados</b>
@@ -276,7 +306,7 @@
 <script type="module">
 import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
 
-console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v80", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
+console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v81", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
 
 // ==================================================================
 // CONFIGURAÇÃO
@@ -307,10 +337,10 @@ const ACESS_VIRTUAL = "acessibilidade_h3_r09.parquet";
 // arquivos (4) e (5): demografia, um por Censo (2022 e 2010), com h3_res (várias resoluções). Sem UF e sem unidade populacional; o Ano do painel escolhe o arquivo.
 // Sempre lidos por HTTP Range (só as colunas e trechos da consulta), em vez de baixar o arquivo inteiro.
 const POP_ARQUIVOS = { 2022: "pop22", 2010: "pop10" };
-// malhas municipais do geobr: shapefile muni.shp/.shx/.dbf na mesma pasta (lido no navegador; se falhar, usa a API do IBGE)
-const MALHA_SHP = `${DATA_BASE}/muni`;
+// malhas municipais do geobr (2022, simplificadas): parquet com code_muni + geometria, lido por HTTP Range só para os municípios pedidos. Se falhar, usa a API do IBGE
 const ARQUIVOS = { rais: { url: PARQUET_URL, virtual: PARQUET_VIRTUAL }, acess: { url: ACESS_URL, virtual: ACESS_VIRTUAL }, pop22: { url: `${DATA_BASE}/populacao_2022.parquet`, virtual: "populacao_2022.parquet", parcial: true },
-  pop10: { url: `${DATA_BASE}/populacao_2010.parquet`, virtual: "populacao_2010.parquet", parcial: true } }; // "parcial": lido por HTTP Range (só o que a consulta precisa)
+  pop10: { url: `${DATA_BASE}/populacao_2010.parquet`, virtual: "populacao_2010.parquet", parcial: true },
+  malhas: { url: `${DATA_BASE}/municipalities_2022_simplified.parquet`, virtual: "municipalities_2022_simplified.parquet", parcial: true, soParcial: true } }; // "parcial": lido por HTTP Range (só o que a consulta precisa); "soParcial": sem queda para o download completo
 const COLUNA_RES = "h3_res"; // coluna do parquet com a resolução H3 de cada linha (3, 5, 7 ou 9)
 const COLUNA_ANO = "ano";    // coluna do parquet com o ano
 const COLUNA_POP = "code_pop_unit"; // código da unidade populacional (name_pop_unit traz o nome)
@@ -320,7 +350,7 @@ const COLUNA_POP = "code_pop_unit"; // código da unidade populacional (name_pop
 // (arquivo 2 acima). Isso aqui só alimenta o <select>; quem filtra de
 // fato é o WHERE year = ... montado em baseOrigem(). Se o arquivo
 // ganhar mais anos, adicione aqui também.
-const ANOS = [2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023];
+const ANOS = [2023, 2022, 2021, 2020, 2019, 2018, 2017, 2016, 2015, 2014, 2013]; // do mais recente para o mais antigo (vale para todos os seletores de ano)
 const ANO_INICIAL = 2023;
 
 // Os parquets baixados ficam guardados no navegador (Cache API) e só são baixados de novo
@@ -797,7 +827,7 @@ function garantirParquet(chave = "rais") {
       // nele, vira NULL em vez de quebrar.
       const desc = await conn.query(`DESCRIBE SELECT * FROM read_parquet('${virtual}')`);
       colunasPorArquivo[virtual] = new Set(desc.toArray().map(r => r.column_name));
-      const obrigatorias = { rais: ["h3_address", COLUNA_ANO, COLUNA_RES, "abbrev_state", "code_muni", "name_muni"], acess: ["h3_address", COLUNA_ANO, COLUNA_RES, "code_muni"], pop22: ["h3_address", "code_muni"], pop10: ["h3_address", "code_muni"] }[chave];
+      const obrigatorias = { rais: ["h3_address", COLUNA_ANO, COLUNA_RES, "abbrev_state", "code_muni", "name_muni"], acess: ["h3_address", COLUNA_ANO, COLUNA_RES, "code_muni"], pop22: ["h3_address", "code_muni"], pop10: ["h3_address", "code_muni"], malhas: [] }[chave];
       for (const obrigatoria of obrigatorias) {
         if (!colunasPorArquivo[virtual].has(obrigatoria)) throw new Error(`o parquet ${virtual} não tem a coluna "${obrigatoria}"`);
       }
@@ -1540,7 +1570,7 @@ let anoRais = ANO_INICIAL;                  // último ano escolhido nos temas d
 let infoAcess = null;                       // { anos: [...], ids: Set(code_muni) } do parquet de acessibilidade
 function preencherAnos(lista, escolhido) {
   selectAno.innerHTML = "";
-  lista.forEach(ano => {
+  [...lista].sort((a, b) => b - a).forEach(ano => {
     const opt = document.createElement("option");
     opt.value = ano; opt.textContent = ano; opt.selected = ano === escolhido;
     selectAno.appendChild(opt);
@@ -1768,6 +1798,13 @@ document.getElementById("bairros-check").addEventListener("change", e => {
   if (map.getLayer("bairros")) map.setLayoutProperty("bairros", "visibility", mostrarBairros ? "visible" : "none");
 });
 
+// camadas: abre/fecha o painel (fecha ao clicar fora ou com Esc)
+const botaoCamadas = document.getElementById("camadas-btn"), painelCamadas = document.getElementById("camadas-painel");
+const alternarCamadas = abrir => { painelCamadas.hidden = !abrir; botaoCamadas.setAttribute("aria-expanded", String(abrir)); };
+botaoCamadas.addEventListener("click", () => alternarCamadas(painelCamadas.hidden));
+document.addEventListener("mousedown", e => { if (!painelCamadas.hidden && !document.getElementById("camadas").contains(e.target)) alternarCamadas(false); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") alternarCamadas(false); });
+
 // engrenagem: abre/fecha as configurações do mapa (classificação, classes, paleta, opacidade)
 const botaoConfig = document.getElementById("config-btn");
 const caixaConfig = document.getElementById("config-mapa");
@@ -1825,7 +1862,7 @@ Object.keys(BASEMAPS).forEach(fundo => {
   const b = document.createElement("button");
   b.type = "button"; b.className = "fundo-card"; b.dataset.fundo = fundo;
   b.setAttribute("role", "radio");
-  b.textContent = BASEMAPS[fundo].label;
+  b.innerHTML = `<span class="mini mini-${fundo}"></span><span>${BASEMAPS[fundo].label}</span>`;
   b.addEventListener("click", () => {
     if (fundo === fundoAtivo) return;
     fundoAtivo = fundo;
@@ -2044,59 +2081,32 @@ async function membrosDaUnidade(m) {
     .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
 }
 
-// Shapefile do geobr lido direto no navegador: o .shx (posição de cada registro) e o .dbf (código do município) são
-// pequenos e vêm inteiros; do .shp (19 MB) só se baixam, por HTTP Range, os registros dos municípios pedidos.
-let indiceMalhas = null, urlShp = null;
-function carregarIndiceMalhas() {
-  return indiceMalhas ||= (async () => {
-    const [shx, dbf] = await Promise.all(["shx", "dbf"].map(async ext => {
-      const r = await fetch(await urlVersionada(`${MALHA_SHP}.${ext}`));
-      if (!r.ok) throw new Error(`HTTP ${r.status} em muni.${ext}`);
-      return new DataView(await r.arrayBuffer());
-    }));
-    const texto = (v, ini, n) => String.fromCharCode(...new Uint8Array(v.buffer, ini, n));
-    const nDbf = dbf.getUint32(4, true), cab = dbf.getUint16(8, true), tam = dbf.getUint16(10, true);
-    let col = -1, desloc = 1, larg = 0; // desloc: byte do campo dentro do registro (o 1º byte marca "apagado")
-    for (let c = 32; dbf.getUint8(c) !== 0x0D; c += 32) {
-      const len = dbf.getUint8(c + 16);
-      if (/^(code_muni|code_mn|cd_mun|cod_muni|codigo)$/i.test(texto(dbf, c, 11).replace(/\0.*$/, ""))) { col = desloc; larg = len; break; }
-      desloc += len;
-    }
-    if (col < 0) throw new Error("muni.dbf sem a coluna code_muni");
-    const porCodigo = new Map();
-    for (let i = 0, n = Math.min((shx.byteLength - 100) / 8, nDbf); i < n; i++) {
-      const reg = cab + i * tam;
-      if (dbf.getUint8(reg) === 0x2A) continue; // registro apagado
-      const cod = Number(texto(dbf, reg + col, larg).trim());
-      if (cod) porCodigo.set(cod, [shx.getInt32(100 + i * 8) * 2, shx.getInt32(104 + i * 8) * 2]); // [posição, tamanho] em bytes
-    }
-    return porCodigo;
-  })().catch(err => { indiceMalhas = null; throw err; });
+// Geometria do parquet de malhas: WKB (GeoParquet), GeoJSON ou WKT em texto → GeoJSON. O WKB é lido aqui mesmo (Polygon e MultiPolygon).
+function wkbParaGeoJSON(u8) {
+  const v = new DataView(u8.buffer, u8.byteOffset, u8.byteLength); let o = 0;
+  const ler = () => {
+    const le = v.getUint8(o++) === 1; let t = v.getUint32(o, le); o += 4;
+    const iso = Math.floor((t & 0xFFFFFFF) / 1000), temZ = !!(t & 0x80000000) || iso === 1 || iso === 3, temM = !!(t & 0x40000000) || iso === 2 || iso === 3;
+    if (t & 0x20000000) o += 4; // EWKB com SRID
+    const base = (t & 0xFFFFFFF) % 1000, dim = 2 + temZ + temM, n = () => { const x = v.getUint32(o, le); o += 4; return x; };
+    const ponto = () => { const c = [v.getFloat64(o, le), v.getFloat64(o + 8, le)]; o += 8 * dim; return c; };
+    if (base === 3) return { type: "Polygon", coordinates: Array.from({ length: n() }, () => Array.from({ length: n() }, ponto)) };
+    if (base === 6) return { type: "MultiPolygon", coordinates: Array.from({ length: n() }, () => ler().coordinates) };
+    throw new Error(`geometria WKB tipo ${base} não suportada`);
+  };
+  return ler();
 }
-function geometriaDoShp(buf) { // conteúdo de UM registro do .shp (polígono) → Polygon/MultiPolygon do GeoJSON
-  const v = new DataView(buf), tipo = v.getInt32(0, true);
-  if (![5, 15, 25].includes(tipo)) return null; // 5 = polígono (15/25: com Z/M)
-  const nPartes = v.getInt32(36, true), nPontos = v.getInt32(40, true), p0 = 44 + 4 * nPartes, poligonos = [];
-  for (let i = 0; i < nPartes; i++) {
-    const ini = v.getInt32(44 + 4 * i, true), fim = i + 1 < nPartes ? v.getInt32(48 + 4 * i, true) : nPontos, anel = [];
-    for (let k = ini; k < fim; k++) anel.push([v.getFloat64(p0 + 16 * k, true), v.getFloat64(p0 + 16 * k + 8, true)]);
-    let area = 0; for (let k = 0; k < anel.length - 1; k++) area += anel[k][0] * anel[k + 1][1] - anel[k + 1][0] * anel[k][1];
-    if (area < 0 || !poligonos.length) poligonos.push([anel]); else poligonos[poligonos.length - 1].push(anel); // sentido horário = contorno; anti-horário = buraco
-  }
-  const [x, y] = poligonos[0]?.[0]?.[0] || [0, 0];
-  if (Math.abs(x) > 180 || Math.abs(y) > 90) throw new Error("o muni.shp não está em graus (lon/lat)");
-  return poligonos.length === 1 ? { type: "Polygon", coordinates: poligonos[0] } : { type: "MultiPolygon", coordinates: poligonos };
+function geometriaDoParquet(g) {
+  if (g == null) return null;
+  if (typeof g === "string") { if (g.trimStart().startsWith("{")) return JSON.parse(g); throw new Error("geometria em texto que não é GeoJSON"); }
+  return wkbParaGeoJSON(g instanceof Uint8Array ? g : new Uint8Array(g));
 }
-async function malhasGeobr(ids) {
-  const indice = await carregarIndiceMalhas(), url = await (urlShp ||= urlVersionada(`${MALHA_SHP}.shp`)), saida = new Map();
-  await Promise.all(ids.map(async id => {
-    const pos = indice.get(Number(id)); if (!pos) return;
-    const r = await fetch(url, { headers: { Range: `bytes=${pos[0]}-${pos[0] + 8 + pos[1] - 1}` } });
-    if (!r.ok) throw new Error(`HTTP ${r.status} em muni.shp`);
-    let buf = await r.arrayBuffer(); if (r.status === 200) buf = buf.slice(pos[0]); // servidor sem Range: veio o arquivo inteiro
-    const g = geometriaDoShp(buf.slice(8, 8 + pos[1])); if (g) saida.set(Number(id), g);
-  }));
-  return saida;
+async function malhasGeobr(ids) { // geometrias dos municípios pedidos, lidas por HTTP Range
+  const virtual = await garantirParquet("malhas"), cols = colunasPorArquivo[virtual];
+  const colId = ["code_muni", "code_mn", "cd_mun", "codigo"].find(c => cols.has(c)), colGeom = ["geom", "geometry", "geometria", "wkb_geometry"].find(c => cols.has(c)) || [...cols].find(c => /geom|wkb/i.test(c));
+  if (!colId || !colGeom) throw new Error(`parquet de malhas sem código/geometria (colunas: ${[...cols].join(", ")})`);
+  const r = await conn.query(`SELECT CAST("${colId}" AS BIGINT) AS id, "${colGeom}" AS geom FROM read_parquet('${virtual}') WHERE CAST("${colId}" AS BIGINT) IN (${ids.map(Number).join(",")})`);
+  return new Map(r.toArray().map(x => [Number(x.id), geometriaDoParquet(x.geom)]).filter(([, g]) => g));
 }
 async function malhaDoMunicipio(id, principal, geobr) {
   if (geobr?.has(Number(id))) return [{ type: "Feature", geometry: geobr.get(Number(id)), properties: { codigo: id, principal } }];
@@ -2153,7 +2163,14 @@ RESOLUCOES.forEach(info => {
 // padrão: resolução do meio da lista (mantém o comportamento anterior de default = 6)
 selectExportResolucao.value = RESOLUCOES[Math.floor(RESOLUCOES.length / 2)].res;
 
-document.getElementById("export-btn").addEventListener("click", exportarCSV);
+// "Exportar CSV" abre as opções (resolução); "Baixar" gera o arquivo. Na acessibilidade a grade é única e baixa direto.
+const botaoExport = document.getElementById("export-btn"), caixaExport = document.getElementById("export-opcoes");
+const fecharExport = () => { caixaExport.hidden = true; botaoExport.setAttribute("aria-expanded", "false"); };
+botaoExport.addEventListener("click", () => {
+  if (gradeUnica()) return exportarCSV();
+  caixaExport.hidden = !caixaExport.hidden; botaoExport.setAttribute("aria-expanded", String(!caixaExport.hidden));
+});
+document.getElementById("export-ok").addEventListener("click", () => { fecharExport(); exportarCSV(); });
 
 // ==================================================================
 // Painel recolhível — fechado por padrão em telas pequenas (celular),
@@ -2198,7 +2215,7 @@ aplicarLayoutResponsivo();
 // ==================================================================
 const EN = {
   "Cidade e UF (ex.: Campinas SP)": "City and state (e.g., Campinas SP)", "Configurações do mapa": "Map settings",
-  "Exportar os dados em CSV (resolução definida na engrenagem)": "Export the data as CSV (resolution set in the gear menu)",
+  "Exportar os dados em CSV": "Export the data as CSV",
   "Limpar município": "Clear municipality", "Minimizar painel": "Minimize panel", "Expandir painel": "Expand panel",
   "Mostrar/ocultar filtros": "Show/hide filters", "Tema": "Theme", "Ano": "Year", "Estado (UF)": "State (UF)",
   "Firmas e vínculos por hexágono H3 — Brasil": "Firms and jobs per H3 hexagon — Brazil", "Fundo do mapa": "Basemap",
@@ -2242,7 +2259,7 @@ const EN = {
   "Leitura parcial (HTTP Range) indisponível, baixando o arquivo inteiro:": "Partial read (HTTP Range) unavailable, downloading the whole file:",
   "acessíveis": "accessible", "que chegam": "arriving"
 };
-Object.assign(EN, { "População": "Population", "Idade": "Age", "Sexo": "Sex", "Raça / cor": "Race / color" });
+Object.assign(EN, { "Baixar": "Download", "Tipo de mapa": "Map type", "Detalhes do mapa": "Map details", "Bairros": "Neighborhoods", "Camadas do mapa": "Map layers", "População": "Population", "Idade": "Age", "Sexo": "Sex", "Raça / cor": "Race / color" });
 const PADROES_EN = [
   [/^Acesso a (.+) em até (\d+) min · (.+)$/, (a, n, m) => `Access to ${tr(a)} within ${n} min · ${tr(m)}`],
   [/^Pessoas que chegam em até (\d+) min: (.+) · (.+)$/, (n, a, m) => `People who arrive within ${n} min: ${tr(a)} · ${tr(m)}`],
