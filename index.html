@@ -111,27 +111,29 @@
   #config-mapa label.opcao-check { display: flex; align-items: center; gap: 8px; font-weight: 500; cursor: pointer; }
   #config-mapa label.opcao-check input { width: 16px; height: 16px; margin: 0; }
   /* ---------- camadas do mapa (ao lado do zoom) ---------- */
-  #camadas { position: absolute; right: 52px; bottom: 34px; z-index: 5; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
-  #camadas-btn { width: 40px; height: 40px; padding: 0; display: grid; place-items: center; background: #fff; color: #333; border: none; border-radius: 10px; box-shadow: var(--sombra); cursor: pointer; }
-  #camadas-btn svg { width: 22px; height: 22px; }
+  #camadas { position: relative; } /* controle do MapLibre: fica empilhado acima do zoom (+/−) */
+  #camadas-btn { width: 29px; height: 29px; padding: 0; display: grid; place-items: center; background: #fff; color: #333; border: none; border-radius: 4px; box-shadow: 0 0 0 2px rgba(0,0,0,.1); cursor: pointer; }
+  #camadas-btn svg { width: 18px; height: 18px; }
   #camadas-btn:hover, #camadas-btn[aria-expanded="true"] { color: var(--verde); }
-  #camadas-painel { background: #fff; border-radius: 14px; box-shadow: var(--sombra); padding: 12px 14px 14px; font-size: 13px; }
+  #camadas-painel { position: absolute; right: calc(100% + 8px); bottom: 0; width: max-content; background: #fff; border-radius: 14px; box-shadow: var(--sombra); padding: 12px 14px 14px; font-size: 13px; }
   #camadas-painel .grupo-titulo { font-weight: 700; color: #333; margin: 0 0 8px; }
   #camadas-painel .grupo-titulo:not(:first-child) { margin-top: 14px; }
   .tiles { display: flex; gap: 10px; }
-  .tile, button.fundo-card { display: flex; flex-direction: column; align-items: center; gap: 5px; width: 64px; margin: 0; padding: 0; background: none; border: none; color: #333; font-size: 12px; font-weight: 500; cursor: pointer; }
-  .tile input { position: absolute; opacity: 0; pointer-events: none; }
+  button.fundo-card { display: flex; flex-direction: column; align-items: center; gap: 5px; width: 64px; margin: 0; padding: 0; background: none; border: none; color: #333; font-size: 12px; font-weight: 500; cursor: pointer; }
   .mini { width: 56px; height: 56px; box-sizing: border-box; border-radius: 10px; border: 2px solid transparent; box-shadow: inset 0 0 0 1px rgba(0,0,0,.1); }
-  .tile:hover .mini, button.fundo-card:hover .mini { border-color: #9bb; }
-  button.fundo-card[aria-checked="true"], .tile:has(input:checked) { font-weight: 700; color: var(--verde); }
-  button.fundo-card[aria-checked="true"] .mini, .tile input:checked + .mini { border-color: var(--verde); }
-  .tile input:focus-visible + .mini { outline: 2px solid var(--verde); outline-offset: 2px; }
+  button.fundo-card:hover .mini { border-color: #9bb; }
+  button.fundo-card[aria-checked="true"] { font-weight: 700; color: var(--verde); }
+  button.fundo-card[aria-checked="true"] .mini { border-color: var(--verde); }
   .mini-claro { background: linear-gradient(115deg, transparent 46%, #fff 46% 54%, transparent 54%), linear-gradient(25deg, transparent 60%, #fff 60% 66%, transparent 66%), #e6e9ec; }
   .mini-ruas { background: linear-gradient(115deg, transparent 44%, #f7c873 44% 56%, transparent 56%), linear-gradient(25deg, transparent 58%, #fff 58% 66%, transparent 66%), linear-gradient(160deg, #cfe8c8 0 30%, #f2efe9 30% 70%, #b9dcf0 70%); }
   .mini-satelite { background: radial-gradient(circle at 30% 35%, #7d8f52, transparent 55%), radial-gradient(circle at 72% 72%, #8d7c5a, transparent 50%), #3b5538; }
-  .mini-bairros { display: grid; place-items: center; background: #e6e9ec; }
-  .mini-bairros::after { content: "Aa"; font-weight: 700; font-size: 15px; color: #666; }
-  @media (max-width: 640px) { #camadas { right: 50px; } }
+  .chave { display: flex; justify-content: space-between; align-items: center; gap: 28px; padding: 6px 0; font-weight: 500; cursor: pointer; }
+  .chave input { position: absolute; opacity: 0; pointer-events: none; }
+  .trilho { flex: none; width: 34px; height: 20px; border-radius: 999px; background: #c7ccd1; position: relative; transition: background .15s; }
+  .trilho::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.3); transition: transform .15s; }
+  .chave input:checked + .trilho { background: var(--verde); }
+  .chave input:checked + .trilho::after { transform: translateX(14px); }
+  .chave input:focus-visible + .trilho { outline: 2px solid var(--verde); outline-offset: 2px; }
 
   /* ---------- cartão do hexágono selecionado ---------- */
   #cartao-hex { position: absolute; right: 20px; top: 20px; z-index: 4; width: 300px; box-sizing: border-box;
@@ -252,12 +254,13 @@
 <aside id="cartao-hex" hidden></aside>
 
 <!-- camadas do mapa (ao lado do zoom): tipo de mapa e detalhes, como no Google Maps -->
-<div id="camadas">
+<div id="camadas" class="maplibregl-ctrl">
   <div id="camadas-painel" hidden>
     <div class="grupo-titulo">Tipo de mapa</div>
     <div id="fundo-opcoes" class="tiles" role="radiogroup" aria-label="Tipo de mapa"></div>
     <div class="grupo-titulo">Detalhes do mapa</div>
-    <div class="tiles"><label class="tile"><input type="checkbox" id="bairros-check" checked /><span class="mini mini-bairros"></span><span>Bairros</span></label></div>
+    <label class="chave"><span>Bairros</span><input type="checkbox" id="bairros-check" checked /><span class="trilho"></span></label>
+    <label class="chave" title="Visível a partir do zoom 14"><span>Prédios em 3D</span><input type="checkbox" id="predios-check" /><span class="trilho"></span></label>
   </div>
   <button id="camadas-btn" type="button" aria-expanded="false" aria-controls="camadas-painel" aria-label="Camadas do mapa" title="Camadas do mapa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 3 8l9 5 9-5-9-5z"/><path d="m3 12.5 9 5 9-5"/><path d="m3 17 9 5 9-5"/></svg></button>
 </div>
@@ -306,7 +309,7 @@
 <script type="module">
 import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm";
 
-console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v81", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
+console.log("%c[VERSÃO DO ARQUIVO] build-hex-setores-v82", "background: #21908d; color: white; padding: 4px 8px; font-weight: bold; font-size: 14px;");
 
 // ==================================================================
 // CONFIGURAÇÃO
@@ -1420,6 +1423,7 @@ function adicionarCamadasHex() {
   eventosHexRegistrados = true;
   adicionarBairros();
   removerPontosDeOnibus();
+  aplicar3D();
   adicionarRotulos(); // fundos de imagem: nomes por cima dos hexágonos
   aplicarFaixasZoom();
   desenharMunicipio(); // limite do município escolhido, por cima de tudo
@@ -1799,11 +1803,28 @@ document.getElementById("bairros-check").addEventListener("change", e => {
 });
 
 // camadas: abre/fecha o painel (fecha ao clicar fora ou com Esc)
+map.addControl({ onAdd: () => document.getElementById("camadas"), onRemove() {} }, "bottom-right"); // depois do zoom: o MapLibre empilha o mais novo por cima
 const botaoCamadas = document.getElementById("camadas-btn"), painelCamadas = document.getElementById("camadas-painel");
 const alternarCamadas = abrir => { painelCamadas.hidden = !abrir; botaoCamadas.setAttribute("aria-expanded", String(abrir)); };
 botaoCamadas.addEventListener("click", () => alternarCamadas(painelCamadas.hidden));
 document.addEventListener("mousedown", e => { if (!painelCamadas.hidden && !document.getElementById("camadas").contains(e.target)) alternarCamadas(false); });
 document.addEventListener("keydown", e => { if (e.key === "Escape") alternarCamadas(false); });
+
+// prédios em 3D: camada de extrusão com os prédios do OpenFreeMap (própria fonte, então vale também no satélite)
+let mostrar3D = false;
+function aplicar3D() {
+  if (map.getLayer("predios-3d")) map.removeLayer("predios-3d");
+  if (!mostrar3D) return;
+  if (!map.getSource("predios")) map.addSource("predios", { type: "vector", url: "https://tiles.openfreemap.org/planet" });
+  const altura = ["coalesce", ["get", "render_height"], 6];
+  map.addLayer({ id: "predios-3d", type: "fill-extrusion", source: "predios", "source-layer": "building", minzoom: 14, paint: {
+    "fill-extrusion-color": ["interpolate", ["linear"], altura, 0, "#e8e6e1", 80, "#c2bfb8"],
+    "fill-extrusion-height": altura, "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0], "fill-extrusion-opacity": 0.88 } }, primeiroRotulo()); // abaixo dos nomes, acima dos hexágonos
+}
+document.getElementById("predios-check").addEventListener("change", e => {
+  mostrar3D = e.target.checked; aplicar3D();
+  map.easeTo({ pitch: mostrar3D ? Math.max(map.getPitch(), 55) : 0, duration: 600 }); // inclina o mapa para ver os volumes
+});
 
 // engrenagem: abre/fecha as configurações do mapa (classificação, classes, paleta, opacidade)
 const botaoConfig = document.getElementById("config-btn");
@@ -2259,7 +2280,7 @@ const EN = {
   "Leitura parcial (HTTP Range) indisponível, baixando o arquivo inteiro:": "Partial read (HTTP Range) unavailable, downloading the whole file:",
   "acessíveis": "accessible", "que chegam": "arriving"
 };
-Object.assign(EN, { "Baixar": "Download", "Tipo de mapa": "Map type", "Detalhes do mapa": "Map details", "Bairros": "Neighborhoods", "Camadas do mapa": "Map layers", "População": "Population", "Idade": "Age", "Sexo": "Sex", "Raça / cor": "Race / color" });
+Object.assign(EN, { "Prédios em 3D": "3D buildings", "Visível a partir do zoom 14": "Visible from zoom 14", "Baixar": "Download", "Tipo de mapa": "Map type", "Detalhes do mapa": "Map details", "Bairros": "Neighborhoods", "Camadas do mapa": "Map layers", "População": "Population", "Idade": "Age", "Sexo": "Sex", "Raça / cor": "Race / color" });
 const PADROES_EN = [
   [/^Acesso a (.+) em até (\d+) min · (.+)$/, (a, n, m) => `Access to ${tr(a)} within ${n} min · ${tr(m)}`],
   [/^Pessoas que chegam em até (\d+) min: (.+) · (.+)$/, (n, a, m) => `People who arrive within ${n} min: ${tr(a)} · ${tr(m)}`],
